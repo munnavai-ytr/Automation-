@@ -1,0 +1,98 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    @apply bg-bg-base;
+  }
+
+  body {
+    @apply bg-bg-base text-text-primary antialiased;
+    font-feature-settings: "cv11", "ss01";
+    font-variation-settings: "opsz" 32;
+  }
+
+  ::selection {
+    @apply bg-accent/30 text-text-primary;
+  }
+
+  /* Thin, premium scrollbars */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #2e303a;
+    border-radius: 999px;
+    border: 2px solid #0a0b0e;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3d404d;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-bg-raised border border-border-subtle rounded-2xl shadow-card;
+  }
+
+  .card-interactive {
+    @apply card transition-all duration-200 hover:border-border hover:shadow-card-hover;
+  }
+
+  .input-base {
+    @apply w-full bg-bg-overlay border border-border-subtle rounded-xl px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted outline-none transition-all duration-150 focus:border-accent focus:ring-2 focus:ring-accent/20;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl text-sm font-medium transition-all duration-150 disabled:opacity-40 disabled:pointer-events-none select-none;
+  }
+
+  .btn-primary {
+    @apply btn bg-accent text-white px-4 py-2.5 hover:bg-accent-hover active:scale-[0.98] shadow-[0_1px_0_rgba(255,255,255,0.1)_inset];
+  }
+
+  .btn-secondary {
+    @apply btn bg-bg-overlay text-text-primary border border-border-subtle px-4 py-2.5 hover:bg-bg-hover hover:border-border active:scale-[0.98];
+  }
+
+  .btn-ghost {
+    @apply btn text-text-secondary px-3 py-2 hover:bg-bg-overlay hover:text-text-primary;
+  }
+
+  .btn-danger {
+    @apply btn bg-danger/10 text-danger border border-danger/20 px-4 py-2.5 hover:bg-danger/20 active:scale-[0.98];
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium;
+  }
+
+  .badge-success {
+    @apply badge bg-success/10 text-success border border-success/20;
+  }
+
+  .badge-danger {
+    @apply badge bg-danger/10 text-danger border border-danger/20;
+  }
+
+  .badge-muted {
+    @apply badge bg-bg-overlay text-text-muted border border-border-subtle;
+  }
+
+  .badge-warning {
+    @apply badge bg-warning/10 text-warning border border-warning/20;
+  }
+}
