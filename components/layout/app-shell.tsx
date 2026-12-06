@@ -57,6 +57,27 @@ export function AppShell({ userEmail, children }: AppShellProps) {
     pathname === '/agent-chat' || pathname.startsWith('/agent-chat/');
 
   React.useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehavior;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyOverscroll = body.style.overscrollBehavior;
+
+    html.style.overflow = 'hidden';
+    html.style.overscrollBehavior = 'none';
+    body.style.overflow = 'hidden';
+    body.style.overscrollBehavior = 'none';
+
+    return () => {
+      html.style.overflow = prevHtmlOverflow;
+      html.style.overscrollBehavior = prevHtmlOverscroll;
+      body.style.overflow = prevBodyOverflow;
+      body.style.overscrollBehavior = prevBodyOverscroll;
+    };
+  }, []);
+
+  React.useEffect(() => {
     if (!mobileOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -170,7 +191,7 @@ export function AppShell({ userEmail, children }: AppShellProps) {
         </nav>
       </div>
 
-      <div className="p-3 border-t border-white/[0.06]">
+      <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/[0.06]">
         <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3 space-y-3">
           <div className="min-w-0">
             <p className="text-[11px] font-medium text-slate-500">
@@ -199,7 +220,7 @@ export function AppShell({ userEmail, children }: AppShellProps) {
   );
 
   return (
-    <div className="relative h-screen supports-[height:100dvh]:h-dvh overflow-hidden flex flex-col bg-[#07090e] text-slate-100">
+    <div className="fixed inset-0 overflow-hidden flex flex-col bg-[#07090e] text-slate-100">
       {/* Soft ambient background gradient */}
       <div
         aria-hidden="true"
@@ -235,7 +256,7 @@ export function AppShell({ userEmail, children }: AppShellProps) {
                 duration: prefersReducedMotion ? 0 : 0.2,
                 ease: [0.16, 1, 0.3, 1],
               }}
-              className="fixed inset-y-0 left-0 z-50 w-[264px] max-w-[82vw]"
+              className="fixed inset-y-0 left-0 z-50 w-[264px] max-w-[82vw] max-h-dvh overflow-y-auto overscroll-contain"
             >
               {sidebarContent}
             </motion.aside>
@@ -290,8 +311,8 @@ export function AppShell({ userEmail, children }: AppShellProps) {
             </PageTransition>
           </main>
         ) : (
-          <main className="flex-1 min-h-0 overflow-y-auto">
-            <div className="w-full max-w-5xl mx-auto px-4 sm:px-8 py-8">
+          <main className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
+            <div className="w-full max-w-5xl mx-auto px-4 sm:px-8 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
               <PageTransition>{children}</PageTransition>
             </div>
           </main>

@@ -71,7 +71,7 @@ export function ConfirmDeleteModal({
               duration: prefersReducedMotion ? 0 : 0.18,
               ease: [0.16, 1, 0.3, 1],
             }}
-            className="relative z-10 w-full max-w-md rounded-t-2xl sm:rounded-2xl border border-white/[0.1] bg-[#0d121d]/95 p-6 backdrop-blur-2xl shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85)] space-y-5"
+            className="relative z-10 w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-2xl border border-white/[0.1] bg-[#0d121d]/95 p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] backdrop-blur-2xl shadow-[0_24px_64px_-16px_rgba(0,0,0,0.85)] space-y-5"
           >
             <div className="flex items-start gap-3.5">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-red-500/25 bg-red-500/10 text-red-400">

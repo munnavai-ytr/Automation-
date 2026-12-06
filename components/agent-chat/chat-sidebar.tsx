@@ -84,7 +84,7 @@ export function ChatSidebar({
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto overscroll-contain p-2.5 space-y-1.5">
+      <div className="flex-1 overflow-y-auto overscroll-contain p-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-1.5">
         {loading ? (
           <div className="space-y-2 p-1" aria-label="Loading chats">
             {[0, 1, 2, 3].map((i) => (

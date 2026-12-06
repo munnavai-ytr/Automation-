@@ -264,7 +264,7 @@ function BrowseFilesDrawerContent({
               duration: prefersReducedMotion ? 0 : 0.22,
               ease: [0.16, 1, 0.3, 1],
             }}
-            className="fixed inset-x-0 bottom-0 sm:inset-y-0 sm:right-0 sm:left-auto z-10 flex h-[88dvh] sm:h-full w-full sm:max-w-2xl flex-col overflow-hidden rounded-t-2xl sm:rounded-none sm:rounded-l-2xl border-t sm:border-t-0 sm:border-l border-white/[0.1] bg-[#0b101b]/98 backdrop-blur-2xl shadow-[0_-18px_60px_rgba(0,0,0,0.85)]"
+            className="fixed inset-x-0 bottom-0 sm:inset-y-0 sm:right-0 sm:left-auto z-10 flex h-[calc(100dvh-1.5rem)] max-h-[calc(100dvh-1.5rem)] sm:h-full sm:max-h-full w-full sm:max-w-2xl flex-col overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-none sm:rounded-l-2xl border-t sm:border-t-0 sm:border-l border-white/[0.1] bg-[#0b101b]/98 backdrop-blur-2xl shadow-[0_-18px_60px_rgba(0,0,0,0.85)]"
           >
             {/* Header */}
             <div className="shrink-0 flex items-center justify-between gap-3 border-b border-white/[0.08] px-4 sm:px-6 py-4">
@@ -363,7 +363,7 @@ function BrowseFilesDrawerContent({
             </div>
 
             {/* Content Viewport */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
               {loading ? (
                 <div className="space-y-2.5" aria-label="Loading contents">
                   {[0, 1, 2, 3, 4, 5].map((idx) => (

@@ -246,7 +246,7 @@ export function AddModelsModal({
               duration: prefersReducedMotion ? 0 : 0.2,
               ease: [0.16, 1, 0.3, 1],
             }}
-            className="relative z-10 w-full max-w-lg max-h-[88vh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-white/[0.1] bg-[#0d121d]/95 backdrop-blur-2xl shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] overflow-hidden"
+            className="relative z-10 w-full max-w-lg max-h-[calc(100dvh-1.5rem)] flex flex-col rounded-t-2xl sm:rounded-2xl border border-white/[0.1] bg-[#0d121d]/95 backdrop-blur-2xl shadow-[0_24px_70px_-16px_rgba(0,0,0,0.85)] overflow-y-auto overscroll-contain"
           >
             <div className="flex items-center justify-between gap-4 border-b border-white/[0.07] px-5 sm:px-6 py-4">
               <div className="min-w-0">
@@ -273,7 +273,7 @@ export function AddModelsModal({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-6 py-5 space-y-4">
               {loadingModels ? (
                 <div className="flex items-center justify-center gap-2.5 py-10 text-sm text-slate-400">
                   <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
@@ -379,7 +379,7 @@ export function AddModelsModal({
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-3 border-t border-white/[0.07] bg-white/[0.02] px-5 sm:px-6 py-4">
+            <div className="shrink-0 flex items-center justify-end gap-3 border-t border-white/[0.07] bg-white/[0.02] px-5 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {results ? (
                 <Button onClick={onClose}>Done</Button>
               ) : (

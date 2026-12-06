@@ -157,7 +157,7 @@ function ConnectGitHubModalContent({
           duration: prefersReducedMotion ? 0 : 0.2,
           ease: [0.16, 1, 0.3, 1],
         }}
-        className="relative z-10 w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl border border-white/[0.1] bg-[#0d121d]/96 backdrop-blur-2xl shadow-[0_24px_64px_-16px_rgba(0,0,0,0.88)]"
+        className="relative z-10 w-full max-w-xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-2xl border border-white/[0.1] bg-[#0d121d]/96 backdrop-blur-2xl shadow-[0_24px_64px_-16px_rgba(0,0,0,0.88)]"
       >
             {/* Header */}
             <div className="flex items-center justify-between gap-4 border-b border-white/[0.07] px-6 py-4">
@@ -213,7 +213,7 @@ function ConnectGitHubModalContent({
             </div>
 
             {/* Body */}
-            <div className="p-6">
+            <div className="p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               {step === 1 && (
                 <div className="space-y-5">
                   <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-4 space-y-3.5">

@@ -36,7 +36,7 @@ export default function RootLayout({
     <html lang="en" className="dark">
       <body
         suppressHydrationWarning
-        className="min-h-screen bg-[#07090e] text-slate-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-100"
+        className="bg-[#07090e] text-slate-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-100"
       >
         <ToastProvider>{children}</ToastProvider>
       </body>

@@ -789,7 +789,7 @@ export function AgentChatClient() {
                 duration: prefersReducedMotion ? 0 : 0.2,
                 ease: [0.16, 1, 0.3, 1],
               }}
-              className="fixed inset-y-0 left-0 z-10 w-76 max-w-[85vw] border-r border-white/[0.1] bg-[#0a0f1a]"
+              className="fixed inset-y-0 left-0 z-10 w-76 max-w-[85vw] max-h-dvh overflow-y-auto overscroll-contain border-r border-white/[0.1] bg-[#0a0f1a]"
             >
               <ChatSidebar
                 tasks={tasks}

@@ -232,7 +232,7 @@ function AddRepoModalContent({
               duration: prefersReducedMotion ? 0 : 0.2,
               ease: [0.16, 1, 0.3, 1],
             }}
-            className="relative z-10 flex w-full max-w-2xl max-h-[90dvh] flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl border border-white/[0.1] bg-[#0d121d]/96 backdrop-blur-2xl shadow-[0_24px_64px_-16px_rgba(0,0,0,0.88)]"
+            className="relative z-10 flex w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] flex-col overflow-y-auto overscroll-contain rounded-t-2xl sm:rounded-2xl border border-white/[0.1] bg-[#0d121d]/96 backdrop-blur-2xl shadow-[0_24px_64px_-16px_rgba(0,0,0,0.88)]"
           >
             {/* Header */}
             <div className="shrink-0 flex items-center justify-between gap-4 border-b border-white/[0.07] px-6 py-4">
@@ -260,7 +260,7 @@ function AddRepoModalContent({
             </div>
 
             {/* Body */}
-            <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-6 space-y-5">
               {/* Search bar */}
               <div className="flex items-center gap-2">
                 <div className="relative flex-1">
@@ -485,7 +485,7 @@ function AddRepoModalContent({
             </div>
 
             {/* Footer */}
-            <div className="shrink-0 flex items-center justify-end gap-3 border-t border-white/[0.07] px-6 py-4">
+            <div className="shrink-0 flex items-center justify-end gap-3 border-t border-white/[0.07] px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <Button variant="ghost" onClick={onClose} disabled={submitting}>
                 Cancel
               </Button>

@@ -638,27 +638,24 @@ export function ConnectClient() {
                       <p className="text-sm font-semibold text-slate-100 truncate">
                         @{connection.login ?? 'github-user'}
                       </p>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-400">
                         {connection.tokenHint && (
                           <span className="font-mono">
                             Token ••••{connection.tokenHint}
                           </span>
                         )}
                         {connection.lastCheckedAt && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              Checked{' '}
-                              {new Date(
-                                connection.lastCheckedAt
-                              ).toLocaleString(undefined, {
-                                month: 'short',
-                                day: 'numeric',
-                                hour: 'numeric',
-                                minute: '2-digit',
-                              })}
-                            </span>
-                          </>
+                          <span>
+                            Checked{' '}
+                            {new Date(
+                              connection.lastCheckedAt
+                            ).toLocaleString(undefined, {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            })}
+                          </span>
                         )}
                       </div>
                     </div>
