@@ -1,45 +1,43 @@
-import { NextResponse } from "next/server";
-import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
-import { decryptSecret } from "@/lib/crypto/vault";
-import { listUserRepos } from "@/lib/github/client";
+import { NextResponse } from 'next/server';
+import { decryptSecret } from '@/lib/crypto';
+import { listUserRepos } from '@/lib/github/client';
+import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 export async function GET() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const admin = createServiceRoleClient();
-  const { data: conn } = await admin
-    .from("github_connections")
-    .select("*")
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!conn) {
-    return NextResponse.json({ error: "GitHub not connected" }, { status: 400 });
-  }
-
   try {
-    const token = decryptSecret({ ciphertext: conn.encrypted_token, iv: conn.iv });
+    const supabase = await createServerSupabaseClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { data: connection, error } = await supabase
+      .from('github_connections')
+      .select('encrypted_token')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    if (!connection) {
+      return NextResponse.json(
+        { error: 'GitHub account is not connected.' },
+        { status: 400 }
+      );
+    }
+
+    const token = decryptSecret(connection.encrypted_token);
     const repos = await listUserRepos(token);
+
     return NextResponse.json({ repos });
-  } catch (e) {
+  } catch (err) {
     return NextResponse.json(
-      { error: e instanceof Error ? e.message : "Failed to list repos" },
+      { error: err instanceof Error ? err.message : 'Failed to list repositories' },
       { status: 500 }
     );
   }
-}
-
-export async function DELETE() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  await supabase.from("github_connections").delete().eq("user_id", user.id);
-  return NextResponse.json({ success: true });
 }

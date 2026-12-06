@@ -1,210 +1,391 @@
-// Mirrors supabase/migrations/0001_init.sql
-// Keep in sync manually, or regenerate with `supabase gen types typescript`.
+export type ProviderId =
+  | 'gemini'
+  | 'openrouter'
+  | 'deepseek'
+  | 'openai'
+  | 'anthropic'
+  | 'groq'
+  | 'mistral'
+  | 'custom';
 
-export type Provider =
-  | "gemini"
-  | "openrouter"
-  | "deepseek"
-  | "openai"
-  | "anthropic"
-  | "groq"
-  | "mistral"
-  | "custom";
+export type ModelErrorType =
+  | 'auth_error'
+  | 'quota_exceeded'
+  | 'rate_limit'
+  | 'model_not_found'
+  | 'server_error'
+  | 'network_error';
 
-export type TestStatus = "ok" | "error" | "untested";
+export interface ModelStatusEntry {
+  status: 'untested' | 'ok' | 'error';
+  error?: string;
+  error_type?: ModelErrorType;
+  tested_at?: string;
+  latency_ms?: number;
+}
 
-export type ModelStatusEntry = {
-  status: TestStatus;
-  error: string | null;
-  tested_at: string | null;
-};
+export type ModelStatusMap = Record<string, ModelStatusEntry>;
 
-export type ApiKeyRow = {
-  id: string;
-  user_id: string;
-  provider: Provider;
-  label: string;
-  encrypted_key: string;
-  iv: string;
-  selected_models: string[];
-  is_active: boolean;
-  last_tested_at: string | null;
-  last_test_status: TestStatus;
-  last_test_error: string | null;
-  model_status: Record<string, ModelStatusEntry>;
-  created_at: string;
-  updated_at: string;
-};
+export interface OrchestrationAttempt {
+  api_key_id: string;
+  key_label: string;
+  provider: ProviderId;
+  model: string;
+  success: boolean;
+  error_type?: ModelErrorType;
+  error_message?: string;
+  latency_ms: number;
+}
 
-export type AgentConfigRow = {
-  id: string;
-  user_id: string;
-  max_concurrent_agents: number;
-  failover_enabled: boolean;
-  preferred_provider_order: Provider[];
-  created_at: string;
-  updated_at: string;
-};
-
-export type ChatSessionRow = {
-  id: string;
-  user_id: string;
-  title: string;
-  github_repo: string | null;
-  status: "active" | "archived";
-  created_at: string;
-  updated_at: string;
-};
-
-export type MessageRole = "user" | "assistant" | "system" | "tool";
-
-export type ChatMessageRow = {
-  id: string;
-  session_id: string;
-  user_id: string;
-  role: MessageRole;
-  content: string;
-  provider: Provider | null;
-  model: string | null;
-  key_id: string | null;
-  failover_from: Record<string, unknown> | null;
-  created_at: string;
-};
-
-export type GithubConnectionRow = {
-  id: string;
-  user_id: string;
-  github_username: string;
-  github_user_id: number;
-  encrypted_token: string;
-  iv: string;
-  scopes: string[];
-  connected_at: string;
-  updated_at: string;
-};
+export interface ProposedFileChange {
+  path: string;
+  action: 'create' | 'update' | 'delete';
+  reason: string;
+  summary: string;
+  content?: string;
+}
 
 export type GithubTaskStatus =
-  | "pending"
-  | "running"
-  | "awaiting_approval"
-  | "completed"
-  | "failed"
-  | "cancelled";
+  | 'planning'
+  | 'awaiting_review'
+  | 'committing'
+  | 'completed'
+  | 'discarded'
+  | 'failed';
 
-export type FileChange = {
-  path: string;
-  action: "create" | "update" | "delete";
-  diff_summary: string;
-};
+export type FailoverContext = 'chat' | 'github_plan' | 'github_generate' | 'vault_test';
 
-export type GithubTaskRunRow = {
-  id: string;
-  user_id: string;
-  session_id: string | null;
-  repo_full_name: string;
-  base_branch: string;
-  instruction: string;
-  status: GithubTaskStatus;
-  file_changes: FileChange[];
-  pending_plan: {
-    fileChanges: Array<{
-      path: string;
-      action: "create" | "update" | "delete";
-      newContent: string;
-      diffSummary: string;
-    }>;
-  } | null;
-  commit_sha: string | null;
-  branch_name: string | null;
-  error: string | null;
-  created_at: string;
-  updated_at: string;
-};
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
 
-export type KeyFailoverLogRow = {
-  id: string;
-  user_id: string;
-  session_id: string | null;
-  failed_key_id: string | null;
-  failed_provider: Provider | null;
-  failed_model: string | null;
-  error_reason: string | null;
-  switched_to_key_id: string | null;
-  switched_to_provider: Provider | null;
-  switched_to_model: string | null;
-  created_at: string;
-};
-
-export type Database = {
+export interface Database {
   public: {
     Tables: {
       api_keys: {
-        Row: ApiKeyRow;
-        Insert: Partial<ApiKeyRow> & {
+        Row: {
+          id: string;
           user_id: string;
-          provider: Provider;
+          label: string;
+          provider: ProviderId;
+          base_url: string | null;
           encrypted_key: string;
-          iv: string;
+          key_hint: string;
+          selected_models: string[];
+          model_status: ModelStatusMap;
+          is_active: boolean;
+          priority: number;
+          created_at: string;
+          updated_at: string;
         };
-        Update: Partial<ApiKeyRow>;
+        Insert: {
+          id?: string;
+          user_id: string;
+          label: string;
+          provider: ProviderId;
+          base_url?: string | null;
+          encrypted_key: string;
+          key_hint: string;
+          selected_models?: string[];
+          model_status?: ModelStatusMap;
+          is_active?: boolean;
+          priority?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          label?: string;
+          provider?: ProviderId;
+          base_url?: string | null;
+          encrypted_key?: string;
+          key_hint?: string;
+          selected_models?: string[];
+          model_status?: ModelStatusMap;
+          is_active?: boolean;
+          priority?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
         Relationships: [];
       };
       agent_configs: {
-        Row: AgentConfigRow;
-        Insert: Partial<AgentConfigRow> & { user_id: string };
-        Update: Partial<AgentConfigRow>;
+        Row: {
+          id: string;
+          user_id: string;
+          concurrent_limit: number;
+          auto_failover: boolean;
+          provider_priority: ProviderId[];
+          system_prompt: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          concurrent_limit?: number;
+          auto_failover?: boolean;
+          provider_priority?: ProviderId[];
+          system_prompt?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          concurrent_limit?: number;
+          auto_failover?: boolean;
+          provider_priority?: ProviderId[];
+          system_prompt?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
         Relationships: [];
       };
       chat_sessions: {
-        Row: ChatSessionRow;
-        Insert: Partial<ChatSessionRow> & { user_id: string };
-        Update: Partial<ChatSessionRow>;
+        Row: {
+          id: string;
+          user_id: string;
+          title: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          title?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          title?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
         Relationships: [];
       };
       chat_messages: {
-        Row: ChatMessageRow;
-        Insert: Partial<ChatMessageRow> & {
+        Row: {
+          id: string;
           session_id: string;
           user_id: string;
-          role: MessageRole;
+          role: 'user' | 'assistant' | 'system';
+          content: string;
+          provider_used: ProviderId | null;
+          model_used: string | null;
+          key_label: string | null;
+          failover_occurred: boolean;
+          failover_note: string | null;
+          attempts: OrchestrationAttempt[];
+          created_at: string;
+          updated_at: string;
         };
-        Update: Partial<ChatMessageRow>;
+        Insert: {
+          id?: string;
+          session_id: string;
+          user_id: string;
+          role: 'user' | 'assistant' | 'system';
+          content: string;
+          provider_used?: ProviderId | null;
+          model_used?: string | null;
+          key_label?: string | null;
+          failover_occurred?: boolean;
+          failover_note?: string | null;
+          attempts?: OrchestrationAttempt[];
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          session_id?: string;
+          user_id?: string;
+          role?: 'user' | 'assistant' | 'system';
+          content?: string;
+          provider_used?: ProviderId | null;
+          model_used?: string | null;
+          key_label?: string | null;
+          failover_occurred?: boolean;
+          failover_note?: string | null;
+          attempts?: OrchestrationAttempt[];
+          created_at?: string;
+          updated_at?: string;
+        };
         Relationships: [];
       };
       github_connections: {
-        Row: GithubConnectionRow;
-        Insert: Partial<GithubConnectionRow> & {
+        Row: {
+          id: string;
           user_id: string;
-          github_username: string;
           github_user_id: number;
+          github_username: string;
+          avatar_url: string | null;
           encrypted_token: string;
-          iv: string;
+          scopes: string | null;
+          created_at: string;
+          updated_at: string;
         };
-        Update: Partial<GithubConnectionRow>;
+        Insert: {
+          id?: string;
+          user_id: string;
+          github_user_id: number;
+          github_username: string;
+          avatar_url?: string | null;
+          encrypted_token: string;
+          scopes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          github_user_id?: number;
+          github_username?: string;
+          avatar_url?: string | null;
+          encrypted_token?: string;
+          scopes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
         Relationships: [];
       };
       github_task_runs: {
-        Row: GithubTaskRunRow;
-        Insert: Partial<GithubTaskRunRow> & {
+        Row: {
+          id: string;
           user_id: string;
           repo_full_name: string;
+          base_branch: string;
+          target_branch: string | null;
           instruction: string;
+          status: GithubTaskStatus;
+          plan_summary: string | null;
+          proposed_changes: ProposedFileChange[];
+          provider_used: ProviderId | null;
+          model_used: string | null;
+          failover_occurred: boolean;
+          commit_sha: string | null;
+          compare_url: string | null;
+          error_message: string | null;
+          created_at: string;
+          updated_at: string;
         };
-        Update: Partial<GithubTaskRunRow>;
+        Insert: {
+          id?: string;
+          user_id: string;
+          repo_full_name: string;
+          base_branch: string;
+          target_branch?: string | null;
+          instruction: string;
+          status: GithubTaskStatus;
+          plan_summary?: string | null;
+          proposed_changes?: ProposedFileChange[];
+          provider_used?: ProviderId | null;
+          model_used?: string | null;
+          failover_occurred?: boolean;
+          commit_sha?: string | null;
+          compare_url?: string | null;
+          error_message?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          repo_full_name?: string;
+          base_branch?: string;
+          target_branch?: string | null;
+          instruction?: string;
+          status?: GithubTaskStatus;
+          plan_summary?: string | null;
+          proposed_changes?: ProposedFileChange[];
+          provider_used?: ProviderId | null;
+          model_used?: string | null;
+          failover_occurred?: boolean;
+          commit_sha?: string | null;
+          compare_url?: string | null;
+          error_message?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
         Relationships: [];
       };
       key_failover_log: {
-        Row: KeyFailoverLogRow;
-        Insert: Partial<KeyFailoverLogRow> & { user_id: string };
-        Update: Partial<KeyFailoverLogRow>;
+        Row: {
+          id: string;
+          user_id: string;
+          api_key_id: string | null;
+          provider: ProviderId;
+          model: string;
+          error_type: ModelErrorType;
+          error_message: string;
+          context: FailoverContext;
+          switched_to_provider: ProviderId | null;
+          switched_to_model: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          api_key_id?: string | null;
+          provider: ProviderId;
+          model: string;
+          error_type: ModelErrorType;
+          error_message: string;
+          context: FailoverContext;
+          switched_to_provider?: ProviderId | null;
+          switched_to_model?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          api_key_id?: string | null;
+          provider?: ProviderId;
+          model?: string;
+          error_type?: ModelErrorType;
+          error_message?: string;
+          context?: FailoverContext;
+          switched_to_provider?: ProviderId | null;
+          switched_to_model?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
         Relationships: [];
       };
     };
-    Views: {
-      [_ in never]: never;
-    };
-    Functions: {
-      [_ in never]: never;
-    };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
   };
-};
+}
+
+export type ApiKeyRow = Database['public']['Tables']['api_keys']['Row'];
+export type PublicApiKey = Omit<ApiKeyRow, 'encrypted_key'>;
+export type AgentConfigRow = Database['public']['Tables']['agent_configs']['Row'];
+export type ChatSessionRow = Database['public']['Tables']['chat_sessions']['Row'];
+export type ChatMessageRow = Database['public']['Tables']['chat_messages']['Row'];
+export type GithubConnectionRow = Database['public']['Tables']['github_connections']['Row'];
+export type PublicGithubConnection = Omit<GithubConnectionRow, 'encrypted_token'>;
+export type GithubTaskRunRow = Database['public']['Tables']['github_task_runs']['Row'];
+export type KeyFailoverLogRow = Database['public']['Tables']['key_failover_log']['Row'];
+
+export interface GithubRepoItem {
+  id: number;
+  name: string;
+  full_name: string;
+  owner: string;
+  private: boolean;
+  default_branch: string;
+  html_url: string;
+  description: string | null;
+  updated_at: string;
+}

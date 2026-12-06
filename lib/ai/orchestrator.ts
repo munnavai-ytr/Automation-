@@ -1,163 +1,301 @@
-import { createServiceRoleClient } from "@/lib/supabase/server";
-import { decryptSecret } from "@/lib/crypto/vault";
-import { PROVIDER_ADAPTERS } from "@/lib/ai/providers";
-import type { ApiKeyRow, Provider } from "@/types/database";
+import 'server-only';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { decryptSecret } from '@/lib/crypto';
+import type {
+  AgentConfigRow,
+  ApiKeyRow,
+  Database,
+  FailoverContext,
+  ModelStatusMap,
+  OrchestrationAttempt,
+  ProviderId,
+} from '@/types/database';
+import { callProviderModel, ProviderCallError, type ChatTurnMessage } from './adapters';
+import { DEFAULT_PROVIDER_PRIORITY, ERROR_TYPE_LABELS, PROVIDERS } from './providers';
 
-export interface OrchestratorCandidate {
+export class OrchestrationExhaustedError extends Error {
+  readonly attempts: OrchestrationAttempt[];
+
+  constructor(message: string, attempts: OrchestrationAttempt[]) {
+    super(message);
+    this.name = 'OrchestrationExhaustedError';
+    this.attempts = attempts;
+  }
+}
+
+export async function getOrCreateAgentConfig(
+  supabase: SupabaseClient<Database>,
+  userId: string
+): Promise<AgentConfigRow> {
+  const { data: existing, error: fetchError } = await supabase
+    .from('agent_configs')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (fetchError) {
+    throw new Error(`Failed to load agent config: ${fetchError.message}`);
+  }
+  if (existing) {
+    return existing;
+  }
+
+  const { data: created, error: insertError } = await supabase
+    .from('agent_configs')
+    .insert({
+      user_id: userId,
+      concurrent_limit: 3,
+      auto_failover: true,
+      provider_priority: DEFAULT_PROVIDER_PRIORITY,
+    })
+    .select('*')
+    .single();
+
+  if (insertError || !created) {
+    throw new Error(`Failed to create default agent config: ${insertError?.message}`);
+  }
+  return created;
+}
+
+export interface CandidatePair {
   keyRow: ApiKeyRow;
   model: string;
+  isPreviouslyBroken: boolean;
 }
 
-export interface OrchestratorResult {
-  content: string;
-  usedProvider: Provider;
-  usedModel: string;
-  usedKeyId: string;
-  failoverHistory: Array<{
-    provider: Provider;
-    model: string;
-    keyId: string;
-    error: string;
-  }>;
-}
-
-/**
- * Builds an ordered list of (key, model) candidates to try, honoring the
- * user's preferred_provider_order. Only active keys with at least one
- * selected model are included.
- */
 export function buildCandidateQueue(
   keys: ApiKeyRow[],
-  preferredOrder: Provider[]
-): OrchestratorCandidate[] {
-  const order = preferredOrder.length ? preferredOrder : [];
-  const sortedKeys = [...keys]
+  priorityOrder: ProviderId[]
+): CandidatePair[] {
+  const priorityMap = new Map<ProviderId, number>();
+  priorityOrder.forEach((p, idx) => priorityMap.set(p, idx));
+
+  const activeKeys = keys
     .filter((k) => k.is_active && k.selected_models.length > 0)
     .sort((a, b) => {
-      const ai = order.indexOf(a.provider);
-      const bi = order.indexOf(b.provider);
-      const aRank = ai === -1 ? order.length : ai;
-      const bRank = bi === -1 ? order.length : bi;
-      return aRank - bRank;
+      const pa = priorityMap.get(a.provider) ?? 999;
+      const pb = priorityMap.get(b.provider) ?? 999;
+      if (pa !== pb) return pa - pb;
+      if (a.priority !== b.priority) return a.priority - b.priority;
+      return a.created_at.localeCompare(b.created_at);
     });
 
-  const queue: OrchestratorCandidate[] = [];
-  for (const keyRow of sortedKeys) {
+  const healthy: CandidatePair[] = [];
+  const brokenFallback: CandidatePair[] = [];
+
+  for (const keyRow of activeKeys) {
     for (const model of keyRow.selected_models) {
-      // Skip models we already know are broken for this key, to avoid
-      // wasting a round trip on a known-bad combination.
       const status = keyRow.model_status?.[model]?.status;
-      if (status === "error") continue;
-      queue.push({ keyRow, model });
-    }
-  }
-  // If everything was filtered out as "known error", fall back to trying
-  // them anyway rather than failing with zero candidates (errors can be
-  // transient / quota resets over time).
-  if (queue.length === 0) {
-    for (const keyRow of sortedKeys) {
-      for (const model of keyRow.selected_models) {
-        queue.push({ keyRow, model });
+      if (status === 'error') {
+        brokenFallback.push({ keyRow, model, isPreviouslyBroken: true });
+      } else {
+        healthy.push({ keyRow, model, isPreviouslyBroken: false });
       }
     }
   }
-  return queue;
+
+  // Try healthy/untested combos first; fall back to previously broken combos since quotas reset.
+  return [...healthy, ...brokenFallback];
 }
 
-/**
- * Runs a chat completion against the candidate queue, automatically
- * failing over to the next (key, model) pair on error, without surfacing
- * an interruption to the caller unless ALL candidates are exhausted.
- * Logs every failover to key_failover_log and updates model_status on
- * the failed key so future requests can skip it faster.
- */
-export async function runWithFailover(params: {
-  userId: string;
-  sessionId: string | null;
-  messages: { role: string; content: string }[];
-  candidates: OrchestratorCandidate[];
-}): Promise<OrchestratorResult> {
-  const { userId, sessionId, messages, candidates } = params;
-  const supabase = createServiceRoleClient();
-  const failoverHistory: OrchestratorResult["failoverHistory"] = [];
+export interface FailoverRunResult {
+  text: string;
+  providerUsed: ProviderId;
+  modelUsed: string;
+  keyLabel: string;
+  failoverOccurred: boolean;
+  failoverNote: string | null;
+  attempts: OrchestrationAttempt[];
+}
 
-  if (candidates.length === 0) {
-    throw new Error(
-      "No active API keys with selected models are available. Add a key and select at least one model first."
+export async function runWithFailover(params: {
+  supabase: SupabaseClient<Database>;
+  userId: string;
+  context: FailoverContext;
+  messages: ChatTurnMessage[];
+  systemPrompt?: string;
+  maxTokens?: number;
+  temperature?: number;
+}): Promise<FailoverRunResult> {
+  const { supabase, userId, context, messages, maxTokens, temperature } = params;
+
+  const [config, keysRes] = await Promise.all([
+    getOrCreateAgentConfig(supabase, userId),
+    supabase.from('api_keys').select('*').eq('user_id', userId).eq('is_active', true),
+  ]);
+
+  if (keysRes.error) {
+    throw new Error(`Failed to load API keys: ${keysRes.error.message}`);
+  }
+
+  const queue = buildCandidateQueue(keysRes.data ?? [], config.provider_priority);
+  if (queue.length === 0) {
+    throw new OrchestrationExhaustedError(
+      'No active API keys with selected models are available. Add and configure a key in the Vault.',
+      []
     );
   }
 
-  for (let i = 0; i < candidates.length; i++) {
-    const { keyRow, model } = candidates[i];
+  const candidatesToTry = config.auto_failover ? queue : [queue[0]];
+  const attempts: OrchestrationAttempt[] = [];
+  const failedLogIds: string[] = [];
+  const systemPrompt = params.systemPrompt ?? config.system_prompt;
+
+  for (const candidate of candidatesToTry) {
+    const { keyRow, model } = candidate;
+    const started = Date.now();
+
+    let plaintextKey: string;
     try {
-      const rawKey = decryptSecret({
-        ciphertext: keyRow.encrypted_key,
-        iv: keyRow.iv,
-      });
-      const adapter = PROVIDER_ADAPTERS[keyRow.provider];
-      const result = await adapter.chat(rawKey, model, messages);
-
-      // Success: if this wasn't the first candidate, we failed over -
-      // persist history so the UI can show "switched after error".
-      if (failoverHistory.length > 0) {
-        await supabase.from("key_failover_log").insert(
-          failoverHistory.map((f) => ({
-            user_id: userId,
-            session_id: sessionId,
-            failed_key_id: f.keyId,
-            failed_provider: f.provider,
-            failed_model: f.model,
-            error_reason: f.error,
-            switched_to_key_id: keyRow.id,
-            switched_to_provider: keyRow.provider,
-            switched_to_model: model,
-          }))
-        );
-      }
-
-      return {
-        content: result.content,
-        usedProvider: keyRow.provider,
-        usedModel: model,
-        usedKeyId: keyRow.id,
-        failoverHistory,
-      };
-    } catch (e) {
-      const error = e instanceof Error ? e.message : "Unknown error";
-      const code = (e as { code?: string })?.code ?? "UNKNOWN_ERROR";
-
-      failoverHistory.push({
+      plaintextKey = decryptSecret(keyRow.encrypted_key);
+    } catch (decryptErr) {
+      const msg =
+        decryptErr instanceof Error ? decryptErr.message : 'Failed to decrypt API key.';
+      attempts.push({
+        api_key_id: keyRow.id,
+        key_label: keyRow.label,
         provider: keyRow.provider,
         model,
-        keyId: keyRow.id,
-        error: `${code}: ${error}`,
+        success: false,
+        error_type: 'auth_error',
+        error_message: msg,
+        latency_ms: Date.now() - started,
+      });
+      continue;
+    }
+
+    try {
+      const text = await callProviderModel({
+        provider: keyRow.provider,
+        model,
+        apiKey: plaintextKey,
+        baseUrl: keyRow.base_url,
+        messages,
+        systemPrompt,
+        maxTokens,
+        temperature,
       });
 
-      // Mark this key+model combination as errored so future queue builds
-      // can deprioritize it, and so the UI's "Test Keys" page reflects it.
-      const updatedModelStatus = {
-        ...keyRow.model_status,
+      const latency_ms = Date.now() - started;
+      attempts.push({
+        api_key_id: keyRow.id,
+        key_label: keyRow.label,
+        provider: keyRow.provider,
+        model,
+        success: true,
+        latency_ms,
+      });
+
+      // Clear previous error status on this model if it succeeded
+      if (keyRow.model_status?.[model]?.status !== 'ok') {
+        const nextStatus: ModelStatusMap = {
+          ...(keyRow.model_status ?? {}),
+          [model]: {
+            status: 'ok',
+            tested_at: new Date().toISOString(),
+            latency_ms,
+          },
+        };
+        await supabase
+          .from('api_keys')
+          .update({ model_status: nextStatus })
+          .eq('id', keyRow.id)
+          .eq('user_id', userId);
+      }
+
+      // Update failover logs with the winning fallback target
+      if (failedLogIds.length > 0) {
+        await supabase
+          .from('key_failover_log')
+          .update({
+            switched_to_provider: keyRow.provider,
+            switched_to_model: model,
+          })
+          .in('id', failedLogIds)
+          .eq('user_id', userId);
+      }
+
+      const failoverOccurred = attempts.length > 1;
+      const failoverNote = failoverOccurred
+        ? `Switched to ${PROVIDERS[keyRow.provider].shortName} (${model}) after ${
+            attempts.length - 1
+          } ${attempts.length - 1 === 1 ? 'key error' : 'key errors'}`
+        : null;
+
+      return {
+        text,
+        providerUsed: keyRow.provider,
+        modelUsed: model,
+        keyLabel: keyRow.label,
+        failoverOccurred,
+        failoverNote,
+        attempts,
+      };
+    } catch (err) {
+      const latency_ms = Date.now() - started;
+      const errorType =
+        err instanceof ProviderCallError ? err.errorType : 'network_error';
+      const errorMessage =
+        err instanceof Error ? err.message : 'Unknown provider failure';
+
+      attempts.push({
+        api_key_id: keyRow.id,
+        key_label: keyRow.label,
+        provider: keyRow.provider,
+        model,
+        success: false,
+        error_type: errorType,
+        error_message: errorMessage,
+        latency_ms,
+      });
+
+      const updatedModelStatus: ModelStatusMap = {
+        ...(keyRow.model_status ?? {}),
         [model]: {
-          status: "error" as const,
-          error,
+          status: 'error',
+          error_type: errorType,
+          error: errorMessage,
           tested_at: new Date().toISOString(),
+          latency_ms,
         },
       };
-      await supabase
-        .from("api_keys")
-        .update({ model_status: updatedModelStatus })
-        .eq("id", keyRow.id);
+      keyRow.model_status = updatedModelStatus;
 
-      // Continue to next candidate - this is the "no interruption" guarantee.
-      continue;
+      await supabase
+        .from('api_keys')
+        .update({ model_status: updatedModelStatus })
+        .eq('id', keyRow.id)
+        .eq('user_id', userId);
+
+      const { data: logRow } = await supabase
+        .from('key_failover_log')
+        .insert({
+          user_id: userId,
+          api_key_id: keyRow.id,
+          provider: keyRow.provider,
+          model,
+          error_type: errorType,
+          error_message: errorMessage,
+          context,
+        })
+        .select('id')
+        .single();
+
+      if (logRow?.id) {
+        failedLogIds.push(logRow.id);
+      }
     }
   }
 
-  // Every candidate failed.
-  const summary = failoverHistory
-    .map((f) => `${f.provider}/${f.model}: ${f.error}`)
-    .join("; ");
-  throw new Error(
-    `All ${candidates.length} key/model combinations failed. Details: ${summary}`
+  const summaryLines = attempts.map(
+    (a) =>
+      `• ${a.key_label} (${PROVIDERS[a.provider].shortName} / ${a.model}): ${
+        ERROR_TYPE_LABELS[a.error_type ?? 'server_error']
+      } — ${a.error_message}`
+  );
+
+  throw new OrchestrationExhaustedError(
+    `All ${attempts.length} candidate model(s) failed:\n${summaryLines.join('\n')}`,
+    attempts
   );
 }
