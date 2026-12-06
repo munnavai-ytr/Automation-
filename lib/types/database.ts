@@ -134,10 +134,62 @@ export interface TaskEventRecord {
   created_at: string;
 }
 
+export type ConnectionStatus = 'active' | 'failed';
+export type RepoAccessMode = 'read_only' | 'branch_pr' | 'direct';
+export type GitHubRepoAction = 'read' | 'write_branch' | 'push_default';
+
 export interface ConnectionRecord {
   id: string;
   user_id: string;
   provider: string;
-  status: string;
-  created_at?: string;
+  encrypted_token: string;
+  token_hint: string;
+  account_login: string | null;
+  account_avatar: string | null;
+  status: ConnectionStatus;
+  last_error: string | null;
+  last_checked_at: string | null;
+  token_expires_at: string | null;
+  created_at: string;
 }
+
+export interface GitHubConnectionSummary {
+  connected: boolean;
+  login: string | null;
+  avatarUrl: string | null;
+  status: ConnectionStatus | null;
+  tokenExpiresAt: string | null;
+  lastCheckedAt: string | null;
+  lastError: string | null;
+  tokenHint?: string | null;
+}
+
+export interface ConnectedRepoRecord {
+  id: string;
+  user_id: string;
+  connection_id: string;
+  full_name: string;
+  default_branch: string;
+  is_private: boolean;
+  access_mode: RepoAccessMode;
+  enabled: boolean;
+  created_at: string;
+}
+
+export interface GitHubRepoOption {
+  full_name: string;
+  private: boolean;
+  default_branch: string;
+  permissions: {
+    push: boolean;
+  };
+  already_connected: boolean;
+}
+
+export interface GitHubContentEntry {
+  name: string;
+  path: string;
+  type: 'file' | 'dir' | 'symlink' | 'submodule';
+  size: number;
+}
+

@@ -121,7 +121,6 @@ export function AgentChatClient() {
     null
   );
   const [showJumpToLatest, setShowJumpToLatest] = React.useState(false);
-  const [keyboardInset, setKeyboardInset] = React.useState(0);
 
   const abortControllerRef = React.useRef<AbortController | null>(null);
   const scrollContainerRef = React.useRef<HTMLDivElement | null>(null);
@@ -129,6 +128,7 @@ export function AgentChatClient() {
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const moreMenuRef = React.useRef<HTMLDivElement | null>(null);
   const isNearBottomRef = React.useRef(true);
+  const shouldInstantScrollRef = React.useRef(true);
   const streamingTaskRef = React.useRef<string | null>(null);
 
   const enabledModels = React.useMemo<EnabledModelOption[]>(() => {
@@ -197,6 +197,7 @@ export function AgentChatClient() {
     }
     let cancelled = false;
     isNearBottomRef.current = true;
+    shouldInstantScrollRef.current = true;
     setShowJumpToLatest(false);
 
     async function fetchTaskMessages(taskId: string) {
@@ -231,25 +232,25 @@ export function AgentChatClient() {
     };
   }, [activeTaskId]);
 
-  // Keep composer visible above mobile virtual keyboards (e.g. iOS Safari visualViewport)
+  // Prevent document/body scroll and rubber-band overscroll while Agent Chat is mounted
   React.useEffect(() => {
-    if (typeof window === 'undefined' || !window.visualViewport) return;
-    const vv = window.visualViewport;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOverflow = html.style.overflow;
+    const prevHtmlOverscroll = html.style.overscrollBehaviorY;
+    const prevBodyOverflow = body.style.overflow;
+    const prevBodyOverscroll = body.style.overscrollBehaviorY;
 
-    const handleResize = () => {
-      if (window.innerWidth >= 1024) {
-        setKeyboardInset(0);
-        return;
-      }
-      const diff = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
-      setKeyboardInset(diff > 60 ? Math.round(diff) : 0);
-    };
+    html.style.overflow = 'hidden';
+    html.style.overscrollBehaviorY = 'none';
+    body.style.overflow = 'hidden';
+    body.style.overscrollBehaviorY = 'none';
 
-    vv.addEventListener('resize', handleResize);
-    vv.addEventListener('scroll', handleResize);
     return () => {
-      vv.removeEventListener('resize', handleResize);
-      vv.removeEventListener('scroll', handleResize);
+      html.style.overflow = prevHtmlOverflow;
+      html.style.overscrollBehaviorY = prevHtmlOverscroll;
+      body.style.overflow = prevBodyOverflow;
+      body.style.overscrollBehaviorY = prevBodyOverscroll;
     };
   }, []);
 
@@ -262,13 +263,23 @@ export function AgentChatClient() {
     el.style.height = `${Math.max(24, nextHeight)}px`;
   }, [input]);
 
-  // Smart auto-scroll: follow stream/new messages unless user scrolled up
+  // Instant scroll to latest after loading; follow stream/new messages unless user scrolled up
   React.useEffect(() => {
+    if (loadingMessages || loadingKeys) return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    if (shouldInstantScrollRef.current) {
+      el.scrollTop = el.scrollHeight;
+      shouldInstantScrollRef.current = false;
+      isNearBottomRef.current = true;
+      setShowJumpToLatest(false);
+      return;
+    }
+
     if (!isNearBottomRef.current) return;
-    messagesEndRef.current?.scrollIntoView({
-      behavior: streaming ? 'auto' : 'smooth',
-    });
-  }, [events.length, streamingContent, streaming]);
+    el.scrollTop = el.scrollHeight;
+  }, [events.length, streamingContent, streaming, loadingMessages, loadingKeys]);
 
   // Close "..." menu on outside click
   React.useEffect(() => {
@@ -743,16 +754,9 @@ export function AgentChatClient() {
   const visibleEvents = activeTaskId ? events : [];
 
   return (
-    <div
-      style={
-        keyboardInset > 0
-          ? { height: `calc(100dvh - 3.5rem - ${keyboardInset}px)` }
-          : undefined
-      }
-      className="-mx-4 -my-8 sm:-mx-8 h-[calc(100dvh-3.5rem)] lg:h-[calc(100dvh-4rem)] flex overflow-hidden bg-[#07090e]/75 lg:border-x lg:border-white/[0.06]"
-    >
+    <div className="h-full min-h-0 w-full flex overflow-hidden bg-[#07090e]/75">
       {/* Desktop left chat list */}
-      <aside className="hidden lg:block w-68 shrink-0 border-r border-white/[0.07] h-full">
+      <aside className="hidden lg:block w-68 shrink-0 border-r border-white/[0.07] h-full overflow-hidden">
         <ChatSidebar
           tasks={tasks}
           loading={loadingTasks}
@@ -807,7 +811,7 @@ export function AgentChatClient() {
       </AnimatePresence>
 
       {/* Main Chat Pane */}
-      <div className="relative flex flex-1 flex-col min-w-0 h-full overflow-hidden">
+      <div className="relative flex flex-1 flex-col min-w-0 h-full min-h-0 overflow-hidden">
         {/* Compact Chat Top Bar */}
         <div className="shrink-0 flex h-12 sm:h-13 items-center justify-between gap-2.5 border-b border-white/[0.07] bg-[#0a0e18]/85 px-3 sm:px-5 backdrop-blur-xl">
           <div className="flex items-center gap-2 min-w-0">
@@ -849,13 +853,13 @@ export function AgentChatClient() {
         </div>
 
         {/* Scrollable Messages Viewport */}
-        <div className="relative flex-1 min-h-0 flex flex-col">
+        <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
           <div
             ref={scrollContainerRef}
             onScroll={handleMessagesScroll}
-            className="flex-1 overflow-y-auto overscroll-contain"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain"
           >
-            <div className="mx-auto w-full max-w-[768px] min-h-full px-4 sm:px-6 py-5 flex flex-col">
+            <div className="mx-auto w-full max-w-[768px] min-h-full px-4 sm:px-6 py-4 sm:py-5 flex flex-col">
               {loadingKeys ? (
                 <div className="space-y-5">
                   <Skeleton className="h-14 w-3/5 ml-auto rounded-2xl" />
@@ -887,10 +891,11 @@ export function AgentChatClient() {
                   </div>
                 </div>
               ) : loadingMessages ? (
-                <div className="space-y-5">
-                  <Skeleton className="h-12 w-3/5 ml-auto rounded-2xl" />
-                  <Skeleton className="h-28 w-4/5 rounded-2xl" />
-                  <Skeleton className="h-12 w-1/2 ml-auto rounded-2xl" />
+                <div className="space-y-5" aria-label="Loading messages">
+                  <Skeleton className="h-11 w-3/5 ml-auto rounded-2xl" />
+                  <Skeleton className="h-24 w-4/5 rounded-2xl" />
+                  <Skeleton className="h-10 w-1/2 ml-auto rounded-2xl" />
+                  <Skeleton className="h-20 w-3/4 rounded-2xl" />
                 </div>
               ) : visibleEvents.length === 0 && !streaming ? (
                 /* Empty state: centered greeting + 4 tappable suggestion chips */
@@ -1193,13 +1198,16 @@ export function AgentChatClient() {
         </div>
 
         {/* Fixed Rounded Floating Composer with Safe-Area Padding */}
-        <div className="shrink-0 px-3 sm:px-6 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[#07090e] via-[#07090e]/95 to-transparent">
+        <div
+          style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}
+          className="shrink-0 px-3 sm:px-6 pt-1.5 bg-gradient-to-t from-[#07090e] via-[#07090e]/95 to-transparent"
+        >
           <form
             onSubmit={(e) => void handleSend(e)}
             className="mx-auto w-full max-w-[720px]"
           >
-            <div className="rounded-[24px] border border-white/[0.1] bg-[#0e1422]/92 backdrop-blur-2xl shadow-[0_14px_40px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors focus-within:border-indigo-400/45 focus-within:ring-2 focus-within:ring-indigo-500/15">
-              <div className="px-4 pt-3 pb-1.5">
+            <div className="rounded-[22px] border border-white/[0.1] bg-[#0e1422]/94 backdrop-blur-2xl shadow-[0_14px_40px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors focus-within:border-indigo-400/45 focus-within:ring-2 focus-within:ring-indigo-500/15">
+              <div className="px-3.5 pt-2.5 pb-1">
                 <textarea
                   ref={textareaRef}
                   rows={1}
@@ -1218,11 +1226,11 @@ export function AgentChatClient() {
                   }
                   disabled={streaming || enabledModels.length === 0}
                   style={{ maxHeight: `${MAX_TEXTAREA_HEIGHT}px` }}
-                  className="w-full resize-none bg-transparent text-[16px] sm:text-[15px] leading-6 text-slate-100 placeholder:text-slate-500 focus:outline-none disabled:opacity-50 overflow-y-auto"
+                  className="block w-full min-h-[24px] resize-none bg-transparent text-[16px] sm:text-[15px] leading-6 text-slate-100 placeholder:text-slate-500 focus:outline-none disabled:opacity-50 overflow-y-auto"
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2 px-3 pb-2.5 pt-1">
+              <div className="flex items-center justify-between gap-2 px-2.5 pb-2 pt-0.5">
                 {/* Left: Model selector compact chip + "..." developer simulate menu */}
                 <div className="flex items-center gap-1.5 min-w-0">
                   <div

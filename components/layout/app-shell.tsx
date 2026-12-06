@@ -53,6 +53,9 @@ export function AppShell({ userEmail, children }: AppShellProps) {
       (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
     ) ?? NAV_ITEMS[0];
 
+  const isAgentChat =
+    pathname === '/agent-chat' || pathname.startsWith('/agent-chat/');
+
   React.useEffect(() => {
     if (!mobileOpen) return;
 
@@ -196,7 +199,7 @@ export function AppShell({ userEmail, children }: AppShellProps) {
   );
 
   return (
-    <div className="relative min-h-screen bg-[#07090e] text-slate-100">
+    <div className="relative h-screen supports-[height:100dvh]:h-dvh overflow-hidden flex flex-col bg-[#07090e] text-slate-100">
       {/* Soft ambient background gradient */}
       <div
         aria-hidden="true"
@@ -241,8 +244,8 @@ export function AppShell({ userEmail, children }: AppShellProps) {
       </AnimatePresence>
 
       {/* Main content column */}
-      <div className="relative z-10 flex min-h-screen flex-col lg:pl-[260px]">
-        <header className="sticky top-0 z-20 flex h-14 lg:h-16 items-center justify-between gap-4 border-b border-white/[0.06] bg-[#07090e]/80 px-4 sm:px-8 backdrop-blur-xl">
+      <div className="relative z-10 flex flex-1 min-h-0 flex-col overflow-hidden lg:pl-[260px]">
+        <header className="shrink-0 z-20 flex h-14 lg:h-16 items-center justify-between gap-4 border-b border-white/[0.06] bg-[#07090e]/80 px-4 sm:px-8 backdrop-blur-xl">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -277,9 +280,22 @@ export function AppShell({ userEmail, children }: AppShellProps) {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-8 py-8">
-          <PageTransition>{children}</PageTransition>
-        </main>
+        {isAgentChat ? (
+          <main className="flex-1 min-h-0 overflow-hidden flex flex-col">
+            <PageTransition
+              disableSlide
+              className="flex-1 min-h-0 flex flex-col"
+            >
+              {children}
+            </PageTransition>
+          </main>
+        ) : (
+          <main className="flex-1 min-h-0 overflow-y-auto">
+            <div className="w-full max-w-5xl mx-auto px-4 sm:px-8 py-8">
+              <PageTransition>{children}</PageTransition>
+            </div>
+          </main>
+        )}
       </div>
     </div>
   );
