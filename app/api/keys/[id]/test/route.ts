@@ -65,7 +65,24 @@ export async function POST(
     .eq('user_id', user.id)
     .maybeSingle();
 
-  if (keyError || !keyRecord) {
+  if (keyError) {
+    console.error('POST /api/keys/[id]/test (select api_keys):', {
+      message: redactSecret(keyError.message ?? ''),
+      code: keyError.code ?? null,
+      details: keyError.details ? redactSecret(keyError.details) : null,
+      hint: keyError.hint ? redactSecret(keyError.hint) : null,
+    });
+    return NextResponse.json(
+      {
+        error: 'Failed to load API key.',
+        detail: redactSecret(keyError.message ?? ''),
+        code: keyError.code ?? null,
+      },
+      { status: 500 }
+    );
+  }
+
+  if (!keyRecord) {
     return NextResponse.json({ error: 'API key not found.' }, { status: 404 });
   }
 
@@ -88,8 +105,18 @@ export async function POST(
 
   const { data: targetModels, error: modelsError } = await modelsQuery;
   if (modelsError) {
+    console.error('POST /api/keys/[id]/test (select target key_models):', {
+      message: redactSecret(modelsError.message ?? ''),
+      code: modelsError.code ?? null,
+      details: modelsError.details ? redactSecret(modelsError.details) : null,
+      hint: modelsError.hint ? redactSecret(modelsError.hint) : null,
+    });
     return NextResponse.json(
-      { error: 'Failed to load models for testing.' },
+      {
+        error: 'Failed to load models for testing.',
+        detail: redactSecret(modelsError.message ?? ''),
+        code: modelsError.code ?? null,
+      },
       { status: 500 }
     );
   }
@@ -112,8 +139,17 @@ export async function POST(
     );
   }
 
+  const sanitize = (value?: string | null) =>
+    value
+      ? redactSecret(
+          value.split(keyRecord.encrypted_key).join('[REDACTED]'),
+          plainKey
+        )
+      : null;
+
   const provider = keyRecord.provider;
   const now = new Date().toISOString();
+  let modelUpdateFailure: { detail: string; code: string | null } | null = null;
 
   const results: ModelTestResult[] = await runWithConcurrency(
     modelsToTest,
@@ -133,7 +169,7 @@ export async function POST(
         ? null
         : formatModelError(cleanOutcome);
 
-      await supabase
+      const { error: modelUpdateError } = await supabase
         .from('key_models')
         .update({
           status,
@@ -142,6 +178,21 @@ export async function POST(
         })
         .eq('id', modelRow.id)
         .eq('user_id', user.id);
+
+      if (modelUpdateError) {
+        console.error('POST /api/keys/[id]/test (update key_models):', {
+          message: sanitize(modelUpdateError.message) ?? '',
+          code: modelUpdateError.code ?? null,
+          details: sanitize(modelUpdateError.details),
+          hint: sanitize(modelUpdateError.hint),
+        });
+        if (!modelUpdateFailure) {
+          modelUpdateFailure = {
+            detail: sanitize(modelUpdateError.message) ?? '',
+            code: modelUpdateError.code ?? null,
+          };
+        }
+      }
 
       return {
         model: modelRow.model_name,
@@ -155,12 +206,41 @@ export async function POST(
     }
   );
 
-  const { data: allKeyModels } = await supabase
+  if (modelUpdateFailure) {
+    const failure: { detail: string; code: string | null } = modelUpdateFailure;
+    return NextResponse.json(
+      {
+        error: 'Failed to save model test results.',
+        detail: failure.detail,
+        code: failure.code,
+      },
+      { status: 500 }
+    );
+  }
+
+  const { data: allKeyModels, error: allModelsError } = await supabase
     .from('key_models')
     .select(SAFE_MODEL_COLUMNS)
     .eq('key_id', id)
     .eq('user_id', user.id)
     .order('model_name', { ascending: true });
+
+  if (allModelsError) {
+    console.error('POST /api/keys/[id]/test (select all key_models):', {
+      message: sanitize(allModelsError.message) ?? '',
+      code: allModelsError.code ?? null,
+      details: sanitize(allModelsError.details),
+      hint: sanitize(allModelsError.hint),
+    });
+    return NextResponse.json(
+      {
+        error: 'Failed to reload models after testing.',
+        detail: sanitize(allModelsError.message) ?? '',
+        code: allModelsError.code ?? null,
+      },
+      { status: 500 }
+    );
+  }
 
   const latestModels = (allKeyModels ?? []) as KeyModelDTO[];
   const hasActive = latestModels.some((m) => m.status === 'active');
@@ -177,7 +257,7 @@ export async function POST(
     keyLastError = firstFailed.last_error;
   }
 
-  await supabase
+  const { error: keyUpdateError } = await supabase
     .from('api_keys')
     .update({
       status: keyStatus,
@@ -186,6 +266,23 @@ export async function POST(
     })
     .eq('id', id)
     .eq('user_id', user.id);
+
+  if (keyUpdateError) {
+    console.error('POST /api/keys/[id]/test (update api_keys):', {
+      message: sanitize(keyUpdateError.message) ?? '',
+      code: keyUpdateError.code ?? null,
+      details: sanitize(keyUpdateError.details),
+      hint: sanitize(keyUpdateError.hint),
+    });
+    return NextResponse.json(
+      {
+        error: 'Failed to update API key status.',
+        detail: sanitize(keyUpdateError.message) ?? '',
+        code: keyUpdateError.code ?? null,
+      },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({
     results,

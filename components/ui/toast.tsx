@@ -10,6 +10,7 @@ export type ToastVariant = 'success' | 'error' | 'info';
 export interface ToastInput {
   title: string;
   description?: string;
+  detail?: string;
   variant?: ToastVariant;
   durationMs?: number;
 }
@@ -71,13 +72,22 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toast = React.useCallback(
-    ({ title, description, variant = 'info', durationMs = 4200 }: ToastInput) => {
+    ({
+      title,
+      description,
+      detail,
+      variant = 'info',
+      durationMs = 4200,
+    }: ToastInput) => {
       const id =
         typeof crypto !== 'undefined' && 'randomUUID' in crypto
           ? crypto.randomUUID()
           : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-      setToasts((prev) => [...prev.slice(-3), { id, title, description, variant }]);
+      setToasts((prev) => [
+        ...prev.slice(-3),
+        { id, title, description, detail, variant },
+      ]);
 
       const timer = setTimeout(() => {
         dismiss(id);
@@ -126,6 +136,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   {item.description && (
                     <p className="mt-1 text-xs text-slate-400 leading-relaxed">
                       {item.description}
+                    </p>
+                  )}
+                  {item.detail && (
+                    <p
+                      className={cn(
+                        'mt-1 text-[11px] font-mono leading-snug break-words',
+                        item.variant === 'error'
+                          ? 'text-red-300/90'
+                          : 'text-slate-300/90'
+                      )}
+                    >
+                      {item.detail}
                     </p>
                   )}
                 </div>

@@ -66,7 +66,24 @@ export async function POST(
     .eq('user_id', user.id)
     .maybeSingle();
 
-  if (keyError || !keyRecord) {
+  if (keyError) {
+    console.error('POST /api/keys/[id]/models (select api_keys):', {
+      message: redactSecret(keyError.message ?? ''),
+      code: keyError.code ?? null,
+      details: keyError.details ? redactSecret(keyError.details) : null,
+      hint: keyError.hint ? redactSecret(keyError.hint) : null,
+    });
+    return NextResponse.json(
+      {
+        error: 'Failed to load API key.',
+        detail: redactSecret(keyError.message ?? ''),
+        code: keyError.code ?? null,
+      },
+      { status: 500 }
+    );
+  }
+
+  if (!keyRecord) {
     return NextResponse.json({ error: 'API key not found.' }, { status: 404 });
   }
 
@@ -84,8 +101,20 @@ export async function POST(
     .eq('user_id', user.id);
 
   if (existingError) {
+    console.error('POST /api/keys/[id]/models (select key_models):', {
+      message: redactSecret(existingError.message ?? ''),
+      code: existingError.code ?? null,
+      details: existingError.details
+        ? redactSecret(existingError.details)
+        : null,
+      hint: existingError.hint ? redactSecret(existingError.hint) : null,
+    });
     return NextResponse.json(
-      { error: 'Failed to check existing models.' },
+      {
+        error: 'Failed to check existing models.',
+        detail: redactSecret(existingError.message ?? ''),
+        code: existingError.code ?? null,
+      },
       { status: 500 }
     );
   }
@@ -118,6 +147,14 @@ export async function POST(
       { status: 500 }
     );
   }
+
+  const sanitize = (value?: string | null) =>
+    value
+      ? redactSecret(
+          value.split(keyRecord.encrypted_key).join('[REDACTED]'),
+          plainKey
+        )
+      : null;
 
   const provider = keyRecord.provider;
   const results: ModelTestResult[] = await runWithConcurrency(
@@ -167,13 +204,23 @@ export async function POST(
     .select(SAFE_MODEL_COLUMNS);
 
   if (insertError) {
+    console.error('POST /api/keys/[id]/models (insert key_models):', {
+      message: sanitize(insertError.message) ?? '',
+      code: insertError.code ?? null,
+      details: sanitize(insertError.details),
+      hint: sanitize(insertError.hint),
+    });
     return NextResponse.json(
-      { error: 'Failed to save verified models.' },
+      {
+        error: 'Failed to save verified models.',
+        detail: sanitize(insertError.message) ?? '',
+        code: insertError.code ?? null,
+      },
       { status: 500 }
     );
   }
 
-  await supabase
+  const { error: updateKeyError } = await supabase
     .from('api_keys')
     .update({
       status: 'active',
@@ -182,6 +229,23 @@ export async function POST(
     })
     .eq('id', id)
     .eq('user_id', user.id);
+
+  if (updateKeyError) {
+    console.error('POST /api/keys/[id]/models (update api_keys):', {
+      message: sanitize(updateKeyError.message) ?? '',
+      code: updateKeyError.code ?? null,
+      details: sanitize(updateKeyError.details),
+      hint: sanitize(updateKeyError.hint),
+    });
+    return NextResponse.json(
+      {
+        error: 'Failed to update API key status.',
+        detail: sanitize(updateKeyError.message) ?? '',
+        code: updateKeyError.code ?? null,
+      },
+      { status: 500 }
+    );
+  }
 
   return NextResponse.json({
     addedModels: (insertedModels ?? []) as KeyModelDTO[],

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { redactSecret } from '@/lib/server/providers';
 import { getSupabasePublicConfig } from '@/lib/supabase/config';
 import { createClient } from '@/lib/supabase/server';
 
@@ -38,8 +39,18 @@ export async function DELETE(
     .maybeSingle();
 
   if (deleteError) {
+    console.error('DELETE /api/keys/[id] (delete api_keys):', {
+      message: redactSecret(deleteError.message ?? ''),
+      code: deleteError.code ?? null,
+      details: deleteError.details ? redactSecret(deleteError.details) : null,
+      hint: deleteError.hint ? redactSecret(deleteError.hint) : null,
+    });
     return NextResponse.json(
-      { error: 'Failed to delete API key.' },
+      {
+        error: 'Failed to delete API key.',
+        detail: redactSecret(deleteError.message ?? ''),
+        code: deleteError.code ?? null,
+      },
       { status: 500 }
     );
   }

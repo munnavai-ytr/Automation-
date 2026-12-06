@@ -46,8 +46,18 @@ export async function GET() {
     .order('created_at', { ascending: false });
 
   if (keysError) {
+    console.error('GET /api/keys (select api_keys):', {
+      message: redactSecret(keysError.message ?? ''),
+      code: keysError.code ?? null,
+      details: keysError.details ? redactSecret(keysError.details) : null,
+      hint: keysError.hint ? redactSecret(keysError.hint) : null,
+    });
     return NextResponse.json(
-      { error: 'Failed to load API keys.' },
+      {
+        error: 'Failed to load API keys.',
+        detail: redactSecret(keysError.message ?? ''),
+        code: keysError.code ?? null,
+      },
       { status: 500 }
     );
   }
@@ -59,8 +69,18 @@ export async function GET() {
     .order('model_name', { ascending: true });
 
   if (modelsError) {
+    console.error('GET /api/keys (select key_models):', {
+      message: redactSecret(modelsError.message ?? ''),
+      code: modelsError.code ?? null,
+      details: modelsError.details ? redactSecret(modelsError.details) : null,
+      hint: modelsError.hint ? redactSecret(modelsError.hint) : null,
+    });
     return NextResponse.json(
-      { error: 'Failed to load key models.' },
+      {
+        error: 'Failed to load key models.',
+        detail: redactSecret(modelsError.message ?? ''),
+        code: modelsError.code ?? null,
+      },
       { status: 500 }
     );
   }
@@ -232,6 +252,9 @@ export async function POST(request: NextRequest) {
   const now = new Date().toISOString();
   const keyHint = rawKey.slice(-4);
 
+  const sanitize = (value?: string | null) =>
+    value ? redactSecret(value.split(encryptedKey).join('[REDACTED]'), rawKey) : null;
+
   const { data: insertedKey, error: insertKeyError } = await supabase
     .from('api_keys')
     .insert({
@@ -248,9 +271,36 @@ export async function POST(request: NextRequest) {
     .select(SAFE_KEY_COLUMNS)
     .single();
 
-  if (insertKeyError || !insertedKey) {
+  if (insertKeyError) {
+    console.error('POST /api/keys (insert api_keys):', {
+      message: sanitize(insertKeyError.message) ?? '',
+      code: insertKeyError.code ?? null,
+      details: sanitize(insertKeyError.details),
+      hint: sanitize(insertKeyError.hint),
+    });
     return NextResponse.json(
-      { error: 'Failed to save API key.' },
+      {
+        error: 'Failed to save API key.',
+        detail: sanitize(insertKeyError.message) ?? '',
+        code: insertKeyError.code ?? null,
+      },
+      { status: 500 }
+    );
+  }
+
+  if (!insertedKey) {
+    console.error('POST /api/keys (insert api_keys):', {
+      message: 'Insert returned no row.',
+      code: null,
+      details: null,
+      hint: null,
+    });
+    return NextResponse.json(
+      {
+        error: 'Failed to save API key.',
+        detail: 'Insert returned no row.',
+        code: null,
+      },
       { status: 500 }
     );
   }
@@ -271,14 +321,34 @@ export async function POST(request: NextRequest) {
     .select(SAFE_MODEL_COLUMNS);
 
   if (insertModelsError) {
-    await supabase
+    console.error('POST /api/keys (insert key_models):', {
+      message: sanitize(insertModelsError.message) ?? '',
+      code: insertModelsError.code ?? null,
+      details: sanitize(insertModelsError.details),
+      hint: sanitize(insertModelsError.hint),
+    });
+
+    const { error: rollbackError } = await supabase
       .from('api_keys')
       .delete()
       .eq('id', insertedKey.id)
       .eq('user_id', user.id);
 
+    if (rollbackError) {
+      console.error('POST /api/keys (rollback delete api_keys):', {
+        message: sanitize(rollbackError.message) ?? '',
+        code: rollbackError.code ?? null,
+        details: sanitize(rollbackError.details),
+        hint: sanitize(rollbackError.hint),
+      });
+    }
+
     return NextResponse.json(
-      { error: 'Failed to save verified models.' },
+      {
+        error: 'Failed to save verified models.',
+        detail: sanitize(insertModelsError.message) ?? '',
+        code: insertModelsError.code ?? null,
+      },
       { status: 500 }
     );
   }

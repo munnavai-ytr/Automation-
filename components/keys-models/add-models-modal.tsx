@@ -27,6 +27,37 @@ export interface AddModelsModalProps {
   onModelsAdded: (keyId: string, addedModels: KeyModelDTO[]) => void;
 }
 
+interface UiErrorState {
+  message: string;
+  detail?: string;
+}
+
+class ApiRequestError extends Error {
+  detail?: string;
+
+  constructor(message: string, detail?: string) {
+    super(message);
+    this.detail = detail;
+  }
+}
+
+function formatErrorDetail(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== 'object') return undefined;
+  const record = payload as Record<string, unknown>;
+  const detail =
+    typeof record.detail === 'string' && record.detail.trim()
+      ? record.detail.trim()
+      : '';
+  const code =
+    typeof record.code === 'string' && record.code.trim()
+      ? record.code.trim()
+      : '';
+  if (detail && code) return `[${code}] ${detail}`;
+  if (detail) return detail;
+  if (code) return `Code: ${code}`;
+  return undefined;
+}
+
 export function AddModelsModal({
   targetKey,
   onClose,
@@ -36,7 +67,7 @@ export function AddModelsModal({
   const prefersReducedMotion = useReducedMotion();
 
   const [loadingModels, setLoadingModels] = React.useState(false);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [loadError, setLoadError] = React.useState<UiErrorState | null>(null);
   const [availableModels, setAvailableModels] = React.useState<string[]>([]);
   const [selectedModels, setSelectedModels] = React.useState<string[]>([]);
   const [search, setSearch] = React.useState('');
@@ -65,7 +96,10 @@ export function AddModelsModal({
         });
         const payload = await response.json();
         if (!response.ok) {
-          throw new Error(payload.error || 'Failed to load models.');
+          throw new ApiRequestError(
+            payload.error || 'Failed to load models.',
+            formatErrorDetail(payload)
+          );
         }
 
         if (!cancelled) {
@@ -82,9 +116,11 @@ export function AddModelsModal({
         }
       } catch (err) {
         if (!cancelled) {
-          setLoadError(
-            err instanceof Error ? err.message : 'Unable to discover models.'
-          );
+          setLoadError({
+            message:
+              err instanceof Error ? err.message : 'Unable to discover models.',
+            detail: err instanceof ApiRequestError ? err.detail : undefined,
+          });
           setLoadingModels(false);
         }
       }
@@ -133,7 +169,10 @@ export function AddModelsModal({
       const payload = await response.json();
 
       if (!response.ok) {
-        throw new Error(payload.error || 'Failed to verify models.');
+        throw new ApiRequestError(
+          payload.error || 'Failed to verify models.',
+          formatErrorDetail(payload)
+        );
       }
 
       const added = Array.isArray(payload.addedModels)
@@ -163,6 +202,7 @@ export function AddModelsModal({
         title: 'Verification failed',
         description:
           err instanceof Error ? err.message : 'Could not verify models.',
+        detail: err instanceof ApiRequestError ? err.detail : undefined,
         variant: 'error',
       });
     } finally {
@@ -245,7 +285,14 @@ export function AddModelsModal({
                   className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/[0.08] p-3.5 text-xs text-red-300"
                 >
                   <AlertCircle className="h-4 w-4 shrink-0 text-red-400 mt-0.5" />
-                  <span>{loadError}</span>
+                  <div className="min-w-0 space-y-1">
+                    <p>{loadError.message}</p>
+                    {loadError.detail && (
+                      <p className="font-mono text-[11px] text-red-200/80 break-words">
+                        {loadError.detail}
+                      </p>
+                    )}
+                  </div>
                 </div>
               ) : results ? (
                 <div className="max-h-72 overflow-y-auto rounded-xl border border-white/[0.08] bg-[#080b12]/75 divide-y divide-white/[0.06]">

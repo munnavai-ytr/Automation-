@@ -37,6 +37,37 @@ export interface AddKeyModalProps {
 
 type WizardStep = 1 | 2 | 3;
 
+interface UiErrorState {
+  message: string;
+  detail?: string;
+}
+
+class ApiRequestError extends Error {
+  detail?: string;
+
+  constructor(message: string, detail?: string) {
+    super(message);
+    this.detail = detail;
+  }
+}
+
+function formatErrorDetail(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== 'object') return undefined;
+  const record = payload as Record<string, unknown>;
+  const detail =
+    typeof record.detail === 'string' && record.detail.trim()
+      ? record.detail.trim()
+      : '';
+  const code =
+    typeof record.code === 'string' && record.code.trim()
+      ? record.code.trim()
+      : '';
+  if (detail && code) return `[${code}] ${detail}`;
+  if (detail) return detail;
+  if (code) return `Code: ${code}`;
+  return undefined;
+}
+
 export function AddKeyModal({ open, onClose, onKeySaved }: AddKeyModalProps) {
   const { toast } = useToast();
   const prefersReducedMotion = useReducedMotion();
@@ -49,13 +80,17 @@ export function AddKeyModal({ open, onClose, onKeySaved }: AddKeyModalProps) {
   const [showKey, setShowKey] = React.useState(false);
 
   const [discovering, setDiscovering] = React.useState(false);
-  const [discoverError, setDiscoverError] = React.useState<string | null>(null);
+  const [discoverError, setDiscoverError] = React.useState<UiErrorState | null>(
+    null
+  );
   const [discoveredModels, setDiscoveredModels] = React.useState<string[]>([]);
   const [selectedModels, setSelectedModels] = React.useState<string[]>([]);
   const [modelSearch, setModelSearch] = React.useState('');
 
   const [verifying, setVerifying] = React.useState(false);
-  const [verifyError, setVerifyError] = React.useState<string | null>(null);
+  const [verifyError, setVerifyError] = React.useState<UiErrorState | null>(
+    null
+  );
   const [verifyResults, setVerifyResults] = React.useState<ModelTestResult[]>(
     []
   );
@@ -116,12 +151,14 @@ export function AddKeyModal({ open, onClose, onKeySaved }: AddKeyModalProps) {
 
     const trimmedKey = apiKey.trim();
     if (trimmedKey.length < 6) {
-      setDiscoverError('Please paste a valid API key.');
+      setDiscoverError({ message: 'Please paste a valid API key.' });
       return;
     }
 
     if (provider === 'custom' && !baseUrl.trim()) {
-      setDiscoverError('HTTPS Base URL is required for custom providers.');
+      setDiscoverError({
+        message: 'HTTPS Base URL is required for custom providers.',
+      });
       return;
     }
 
@@ -139,7 +176,10 @@ export function AddKeyModal({ open, onClose, onKeySaved }: AddKeyModalProps) {
       const payload = await response.json();
 
       if (!response.ok) {
-        throw new Error(payload.error || 'Failed to fetch models.');
+        throw new ApiRequestError(
+          payload.error || 'Failed to fetch models.',
+          formatErrorDetail(payload)
+        );
       }
 
       const models = Array.isArray(payload.models)
@@ -147,7 +187,9 @@ export function AddKeyModal({ open, onClose, onKeySaved }: AddKeyModalProps) {
         : [];
 
       if (models.length === 0) {
-        setDiscoverError('No compatible models were returned for this key.');
+        setDiscoverError({
+          message: 'No compatible models were returned for this key.',
+        });
         setDiscovering(false);
         return;
       }
@@ -157,9 +199,10 @@ export function AddKeyModal({ open, onClose, onKeySaved }: AddKeyModalProps) {
       setModelSearch('');
       setStep(2);
     } catch (err) {
-      setDiscoverError(
-        err instanceof Error ? err.message : 'Unable to fetch models.'
-      );
+      const message =
+        err instanceof Error ? err.message : 'Unable to fetch models.';
+      const detail = err instanceof ApiRequestError ? err.detail : undefined;
+      setDiscoverError({ message, detail });
     } finally {
       setDiscovering(false);
     }
@@ -208,7 +251,10 @@ export function AddKeyModal({ open, onClose, onKeySaved }: AddKeyModalProps) {
       const payload = await response.json();
 
       if (!response.ok) {
-        throw new Error(payload.error || 'Verification failed.');
+        throw new ApiRequestError(
+          payload.error || 'Verification failed.',
+          formatErrorDetail(payload)
+        );
       }
 
       const results = Array.isArray(payload.results)
@@ -235,10 +281,12 @@ export function AddKeyModal({ open, onClose, onKeySaved }: AddKeyModalProps) {
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Unable to verify models.';
-      setVerifyError(msg);
+      const detail = err instanceof ApiRequestError ? err.detail : undefined;
+      setVerifyError({ message: msg, detail });
       toast({
         title: 'Verification error',
         description: msg,
+        detail,
         variant: 'error',
       });
     } finally {
@@ -426,7 +474,14 @@ export function AddKeyModal({ open, onClose, onKeySaved }: AddKeyModalProps) {
                       className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/[0.08] p-3.5 text-xs text-red-300 leading-relaxed"
                     >
                       <AlertCircle className="h-4 w-4 shrink-0 text-red-400 mt-0.5" />
-                      <span>{discoverError}</span>
+                      <div className="min-w-0 space-y-1">
+                        <p>{discoverError.message}</p>
+                        {discoverError.detail && (
+                          <p className="font-mono text-[11px] text-red-200/80 break-words">
+                            {discoverError.detail}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   )}
                 </form>
@@ -527,7 +582,14 @@ export function AddKeyModal({ open, onClose, onKeySaved }: AddKeyModalProps) {
                       className="flex items-start gap-2.5 rounded-xl border border-red-500/30 bg-red-500/[0.08] p-3.5 text-xs text-red-300 leading-relaxed"
                     >
                       <AlertCircle className="h-4 w-4 shrink-0 text-red-400 mt-0.5" />
-                      <span>{verifyError}</span>
+                      <div className="min-w-0 space-y-1">
+                        <p>{verifyError.message}</p>
+                        {verifyError.detail && (
+                          <p className="font-mono text-[11px] text-red-200/80 break-words">
+                            {verifyError.detail}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   )}
 

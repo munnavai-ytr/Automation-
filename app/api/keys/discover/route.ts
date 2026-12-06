@@ -54,7 +54,24 @@ export async function POST(request: NextRequest) {
       .eq('user_id', user.id)
       .maybeSingle();
 
-    if (keyError || !existingKey) {
+    if (keyError) {
+      console.error('POST /api/keys/discover (select api_keys):', {
+        message: redactSecret(keyError.message ?? ''),
+        code: keyError.code ?? null,
+        details: keyError.details ? redactSecret(keyError.details) : null,
+        hint: keyError.hint ? redactSecret(keyError.hint) : null,
+      });
+      return NextResponse.json(
+        {
+          error: 'Failed to load API key.',
+          detail: redactSecret(keyError.message ?? ''),
+          code: keyError.code ?? null,
+        },
+        { status: 500 }
+      );
+    }
+
+    if (!existingKey) {
       return NextResponse.json({ error: 'API key not found.' }, { status: 404 });
     }
 

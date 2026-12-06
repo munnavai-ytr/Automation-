@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { redactSecret } from '@/lib/server/providers';
 import { getSupabasePublicConfig } from '@/lib/supabase/config';
 import { createClient } from '@/lib/supabase/server';
 
@@ -61,8 +62,18 @@ export async function PATCH(
     .maybeSingle();
 
   if (updateError) {
+    console.error('PATCH /api/key-models/[id] (update key_models):', {
+      message: redactSecret(updateError.message ?? ''),
+      code: updateError.code ?? null,
+      details: updateError.details ? redactSecret(updateError.details) : null,
+      hint: updateError.hint ? redactSecret(updateError.hint) : null,
+    });
     return NextResponse.json(
-      { error: 'Failed to update model status.' },
+      {
+        error: 'Failed to update model status.',
+        detail: redactSecret(updateError.message ?? ''),
+        code: updateError.code ?? null,
+      },
       { status: 500 }
     );
   }

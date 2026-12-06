@@ -77,13 +77,44 @@ function KeysModelsSkeleton() {
   );
 }
 
+interface UiErrorState {
+  message: string;
+  detail?: string;
+}
+
+class ApiRequestError extends Error {
+  detail?: string;
+
+  constructor(message: string, detail?: string) {
+    super(message);
+    this.detail = detail;
+  }
+}
+
+function formatErrorDetail(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== 'object') return undefined;
+  const record = payload as Record<string, unknown>;
+  const detail =
+    typeof record.detail === 'string' && record.detail.trim()
+      ? record.detail.trim()
+      : '';
+  const code =
+    typeof record.code === 'string' && record.code.trim()
+      ? record.code.trim()
+      : '';
+  if (detail && code) return `[${code}] ${detail}`;
+  if (detail) return detail;
+  if (code) return `Code: ${code}`;
+  return undefined;
+}
+
 export function KeysModelsClient() {
   const { toast } = useToast();
   const prefersReducedMotion = useReducedMotion();
 
   const [keys, setKeys] = React.useState<ApiKeyDTO[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [loadError, setLoadError] = React.useState<UiErrorState | null>(null);
 
   const [addKeyOpen, setAddKeyOpen] = React.useState(false);
   const [addModelsTarget, setAddModelsTarget] =
@@ -125,7 +156,10 @@ export function KeysModelsClient() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(payload.error || 'Failed to load API keys.');
+        throw new ApiRequestError(
+          payload.error || 'Failed to load API keys.',
+          formatErrorDetail(payload)
+        );
       }
       const loadedKeys = Array.isArray(payload.keys)
         ? (payload.keys as ApiKeyDTO[])
@@ -133,9 +167,11 @@ export function KeysModelsClient() {
       setKeys(loadedKeys);
       setErrorLog(buildErrorLogFromKeys(loadedKeys));
     } catch (err) {
-      setLoadError(
-        err instanceof Error ? err.message : 'Unable to load API keys.'
-      );
+      setLoadError({
+        message:
+          err instanceof Error ? err.message : 'Unable to load API keys.',
+        detail: err instanceof ApiRequestError ? err.detail : undefined,
+      });
     } finally {
       setLoading(false);
     }
@@ -152,7 +188,10 @@ export function KeysModelsClient() {
         });
         const payload = await response.json();
         if (!response.ok) {
-          throw new Error(payload.error || 'Failed to load API keys.');
+          throw new ApiRequestError(
+            payload.error || 'Failed to load API keys.',
+            formatErrorDetail(payload)
+          );
         }
         if (!cancelled) {
           const loadedKeys = Array.isArray(payload.keys)
@@ -164,9 +203,11 @@ export function KeysModelsClient() {
         }
       } catch (err) {
         if (!cancelled) {
-          setLoadError(
-            err instanceof Error ? err.message : 'Unable to load API keys.'
-          );
+          setLoadError({
+            message:
+              err instanceof Error ? err.message : 'Unable to load API keys.',
+            detail: err instanceof ApiRequestError ? err.detail : undefined,
+          });
           setLoading(false);
         }
       }
@@ -203,7 +244,10 @@ export function KeysModelsClient() {
         });
         const payload = await response.json();
         if (!response.ok) {
-          throw new Error(payload.error || 'Model test failed.');
+          throw new ApiRequestError(
+            payload.error || 'Model test failed.',
+            formatErrorDetail(payload)
+          );
         }
 
         const results = Array.isArray(payload.results)
@@ -269,6 +313,7 @@ export function KeysModelsClient() {
           title: 'Test request failed',
           description:
             err instanceof Error ? err.message : 'Unable to reach server.',
+          detail: err instanceof ApiRequestError ? err.detail : undefined,
           variant: 'error',
         });
         return null;
@@ -403,7 +448,10 @@ export function KeysModelsClient() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(payload.error || 'Failed to update model.');
+        throw new ApiRequestError(
+          payload.error || 'Failed to update model.',
+          formatErrorDetail(payload)
+        );
       }
     } catch (err) {
       // Revert optimistic update
@@ -422,6 +470,7 @@ export function KeysModelsClient() {
         title: 'Update failed',
         description:
           err instanceof Error ? err.message : 'Could not update model state.',
+        detail: err instanceof ApiRequestError ? err.detail : undefined,
         variant: 'error',
       });
     } finally {
@@ -443,7 +492,10 @@ export function KeysModelsClient() {
       });
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(payload.error || 'Failed to delete key.');
+        throw new ApiRequestError(
+          payload.error || 'Failed to delete key.',
+          formatErrorDetail(payload)
+        );
       }
 
       const deletedId = deleteTarget.id;
@@ -462,6 +514,7 @@ export function KeysModelsClient() {
         title: 'Delete failed',
         description:
           err instanceof Error ? err.message : 'Could not delete API key.',
+        detail: err instanceof ApiRequestError ? err.detail : undefined,
         variant: 'error',
       });
     } finally {
@@ -532,11 +585,16 @@ export function KeysModelsClient() {
       ) : loadError ? (
         <GlassCard>
           <CardContent className="p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
+            <div className="space-y-1 min-w-0">
               <h2 className="font-display text-base font-semibold text-slate-100">
                 Unable to load keys
               </h2>
-              <p className="text-sm text-red-300">{loadError}</p>
+              <p className="text-sm text-red-300">{loadError.message}</p>
+              {loadError.detail && (
+                <p className="font-mono text-xs text-red-200/80 break-words">
+                  {loadError.detail}
+                </p>
+              )}
             </div>
             <Button variant="secondary" onClick={() => void fetchKeys()}>
               Retry
