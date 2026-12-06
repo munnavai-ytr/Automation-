@@ -479,3 +479,138 @@ export async function getRepoContents(
 
   throw new GitHubApiError('unknown', 'Unexpected GitHub contents response.');
 }
+
+const MAX_TREE_PATHS = 1500;
+
+export async function getRepoTree(
+  token: string,
+  fullName: string,
+  ref: string
+): Promise<string[]> {
+  if (!isValidRepoFullName(fullName)) {
+    throw new GitHubApiError('unknown', 'Invalid repository name.');
+  }
+  const cleanRef = ref.trim();
+  if (!cleanRef) {
+    throw new GitHubApiError('unknown', 'Branch or ref is required.');
+  }
+
+  const [owner, repo] = fullName.split('/');
+  const endpoint = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(cleanRef)}?recursive=1`;
+
+  let response: Response;
+  try {
+    response = await ghFetch(token, endpoint, { method: 'GET' });
+  } catch (err) {
+    if (
+      err instanceof GitHubApiError &&
+      (err.httpStatus === 404 || err.httpStatus === 409)
+    ) {
+      // Handle empty repository or missing branch gracefully if empty
+      if (err.httpStatus === 409) {
+        return [];
+      }
+    }
+    throw err;
+  }
+
+  const data = (await response.json()) as {
+    tree?: Array<{ path?: unknown; type?: unknown }>;
+  };
+
+  if (!Array.isArray(data.tree)) {
+    return [];
+  }
+
+  const paths: string[] = [];
+  for (const entry of data.tree) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (entry.type !== 'blob') continue;
+    if (typeof entry.path !== 'string' || !entry.path) continue;
+    paths.push(entry.path);
+    if (paths.length >= MAX_TREE_PATHS) break;
+  }
+
+  return paths;
+}
+
+export interface RepoFileContentResult {
+  text: string;
+  sha: string;
+  size: number;
+}
+
+export async function getFileContent(
+  token: string,
+  fullName: string,
+  rawPath: string,
+  ref: string
+): Promise<RepoFileContentResult> {
+  if (!isValidRepoFullName(fullName)) {
+    throw new GitHubApiError('unknown', 'Invalid repository name.');
+  }
+
+  const { cleanPath, encodedPath } = encodeRepoPath(rawPath);
+  if (!cleanPath || cleanPath === '.git' || cleanPath.startsWith('.git/')) {
+    throw new GitHubApiError('unknown', 'Invalid repository file path.');
+  }
+
+  const [owner, repo] = fullName.split('/');
+  const query =
+    ref && ref.trim() ? `?ref=${encodeURIComponent(ref.trim())}` : '';
+  const endpoint = `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}${query}`;
+
+  const response = await ghFetch(token, endpoint, { method: 'GET' });
+  const data = (await response.json()) as unknown;
+
+  if (Array.isArray(data)) {
+    throw new GitHubApiError(
+      'unknown',
+      `Path "${cleanPath}" is a directory, not a file.`
+    );
+  }
+
+  if (!data || typeof data !== 'object') {
+    throw new GitHubApiError('unknown', 'Unexpected GitHub file response.');
+  }
+
+  const rec = data as Record<string, unknown>;
+  if (rec.type !== 'file') {
+    throw new GitHubApiError(
+      'unknown',
+      `Path "${cleanPath}" is not a regular file.`
+    );
+  }
+
+  const size = typeof rec.size === 'number' ? rec.size : 0;
+  const sha = typeof rec.sha === 'string' ? rec.sha : '';
+
+  if (size > MAX_TEXT_FILE_BYTES) {
+    throw new GitHubApiError(
+      'unknown',
+      `File "${cleanPath}" is over 200 KB and cannot be read.`
+    );
+  }
+
+  if (rec.encoding === 'base64' && typeof rec.content === 'string') {
+    const buf = Buffer.from(rec.content.replace(/\s+/g, ''), 'base64');
+    const decoded = decodeTextBuffer(buf);
+    if (decoded === null) {
+      throw new GitHubApiError(
+        'unknown',
+        `File "${cleanPath}" is binary or over 200 KB.`
+      );
+    }
+    return { text: decoded, sha, size };
+  }
+
+  if (size === 0 && !rec.content) {
+    return { text: '', sha, size: 0 };
+  }
+
+  throw new GitHubApiError(
+    'unknown',
+    `File "${cleanPath}" is binary or too large to read.`
+  );
+}
+

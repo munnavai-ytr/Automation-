@@ -88,16 +88,70 @@ export interface ErrorLogEntry {
   timestamp: string;
 }
 
-export type TaskStatus = 'idle' | 'running' | 'failed';
+export type TaskKind = 'chat' | 'run';
+
+export type TaskStatus =
+  | 'idle'
+  | 'running'
+  | 'paused'
+  | 'done'
+  | 'failed'
+  | 'stopped';
+
+export type RunActionName =
+  | 'plan'
+  | 'list_files'
+  | 'read_file'
+  | 'write_file'
+  | 'delete_file'
+  | 'finish';
+
+export interface RunHistoryEntry {
+  n: number;
+  action: RunActionName;
+  args: Record<string, unknown>;
+  resultSummary: string;
+  model: string;
+  at: string;
+}
+
+export interface StagedChange {
+  op: 'write' | 'delete';
+  content?: string;
+  originalSha?: string;
+}
+
+export interface RecentFileRead {
+  step: number;
+  path: string;
+  sha: string;
+  content: string;
+}
+
+export interface RunState {
+  baseBranch: string;
+  plan: string[];
+  history: RunHistoryEntry[];
+  filesRead: Record<string, string>;
+  staged: Record<string, StagedChange>;
+  tree: string[];
+  summary?: string;
+  recentReads?: RecentFileRead[];
+  skippedModels?: string[];
+}
 
 export interface TaskRecord {
   id: string;
   user_id: string;
+  kind?: TaskKind;
   title: string;
   goal: string;
   repo: string | null;
+  branch?: string | null;
+  pr_url?: string | null;
+  step_count?: number;
   status: TaskStatus;
-  state: Record<string, unknown> | null;
+  state: Record<string, unknown> | RunState | null;
   last_message_at: string | null;
   created_at: string;
   updated_at: string;
@@ -107,7 +161,11 @@ export type TaskEventType =
   | 'user_message'
   | 'assistant_message'
   | 'failover'
-  | 'error';
+  | 'error'
+  | 'plan'
+  | 'action'
+  | 'result'
+  | 'status';
 
 export interface TaskEventMeta {
   keyLabel?: string;
@@ -122,6 +180,14 @@ export interface TaskEventMeta {
   toLabel?: string;
   toModel?: string;
   category?: FailureCategory;
+  step?: number;
+  action?: RunActionName;
+  thought?: string;
+  path?: string;
+  prefix?: string;
+  steps?: string[];
+  status?: TaskStatus;
+  resultSummary?: string;
 }
 
 export interface TaskEventRecord {

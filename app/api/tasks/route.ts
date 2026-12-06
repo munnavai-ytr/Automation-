@@ -3,7 +3,7 @@ import { getSupabasePublicConfig } from '@/lib/supabase/config';
 import { createClient } from '@/lib/supabase/server';
 
 const TASK_COLUMNS =
-  'id, user_id, title, goal, repo, status, state, last_message_at, created_at, updated_at';
+  'id, user_id, kind, title, goal, repo, status, state, last_message_at, created_at, updated_at';
 
 export async function GET() {
   const { isConfigured } = getSupabasePublicConfig();
@@ -28,6 +28,7 @@ export async function GET() {
     .from('tasks')
     .select(TASK_COLUMNS)
     .eq('user_id', user.id)
+    .eq('kind', 'chat')
     .order('updated_at', { ascending: false });
 
   if (error) {
@@ -83,6 +84,7 @@ export async function POST(request: NextRequest) {
     .from('tasks')
     .insert({
       user_id: user.id,
+      kind: 'chat',
       title,
       goal,
       repo: null,

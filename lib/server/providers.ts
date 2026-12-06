@@ -812,3 +812,166 @@ export async function* streamChat(
     }
   }
 }
+
+const COMPLETE_TIMEOUT_MS = 45_000;
+
+export async function completeChat(
+  provider: ProviderType,
+  apiKey: string,
+  model: string,
+  baseUrl: string | null | undefined,
+  messages: ChatMessage[],
+  systemPrompt: string
+): Promise<string> {
+  const endpoint = await resolveProviderEndpoint(provider, baseUrl);
+
+  if (!model || !model.trim()) {
+    throw new ProviderRequestError(
+      'Model identifier is required.',
+      'model_not_found',
+      null
+    );
+  }
+
+  if (provider === 'gemini' && !/^[a-zA-Z0-9._-]+$/.test(model)) {
+    throw new ProviderRequestError(
+      'Invalid Gemini model identifier.',
+      'model_not_found',
+      null
+    );
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), COMPLETE_TIMEOUT_MS);
+
+  try {
+    const isGemini = provider === 'gemini';
+    const url = isGemini
+      ? `${endpoint}/models/${encodeURIComponent(model)}:generateContent`
+      : `${endpoint}/chat/completions`;
+
+    const headers: Record<string, string> = isGemini
+      ? {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        }
+      : {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        };
+
+    const body = isGemini
+      ? JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemPrompt }],
+          },
+          contents: messages.map((m) => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: m.content }],
+          })),
+        })
+      : JSON.stringify({
+          model,
+          stream: false,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...messages.map((m) => ({
+              role: m.role,
+              content: m.content,
+            })),
+          ],
+        });
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body,
+      signal: controller.signal,
+      redirect: 'error',
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      const message = await extractErrorMessage(response, apiKey);
+      throw new ProviderRequestError(
+        message,
+        classifyHttpError(response.status, message),
+        response.status
+      );
+    }
+
+    const parsed = (await response.json()) as Record<string, unknown>;
+
+    if (parsed.error && typeof parsed.error === 'object') {
+      const errObj = parsed.error as Record<string, unknown>;
+      const errMsg =
+        typeof errObj.message === 'string'
+          ? redactSecret(errObj.message, apiKey)
+          : 'Provider error.';
+      const code =
+        typeof errObj.code === 'number' ? errObj.code : response.status;
+      throw new ProviderRequestError(
+        errMsg,
+        classifyHttpError(code, errMsg),
+        code
+      );
+    }
+
+    let text = '';
+    if (isGemini) {
+      const candidatesList = Array.isArray(parsed.candidates)
+        ? parsed.candidates
+        : [];
+      const first = candidatesList[0] as Record<string, unknown> | undefined;
+      const content = first?.content as Record<string, unknown> | undefined;
+      const parts = Array.isArray(content?.parts) ? content.parts : [];
+      text = parts
+        .map((part) =>
+          part &&
+          typeof part === 'object' &&
+          typeof (part as Record<string, unknown>).text === 'string'
+            ? ((part as Record<string, unknown>).text as string)
+            : ''
+        )
+        .join('');
+    } else {
+      const choices = Array.isArray(parsed.choices) ? parsed.choices : [];
+      const first = choices[0] as Record<string, unknown> | undefined;
+      const message = first?.message as Record<string, unknown> | undefined;
+      if (typeof message?.content === 'string') {
+        text = message.content;
+      }
+    }
+
+    if (!text.trim()) {
+      throw new ProviderRequestError(
+        'Model returned an empty response.',
+        'unknown',
+        response.status
+      );
+    }
+
+    return text;
+  } catch (err) {
+    if (err instanceof ProviderRequestError) {
+      throw err;
+    }
+    if (isTimeoutError(err)) {
+      throw new ProviderRequestError(
+        'Provider request timed out after 45 seconds.',
+        'timeout',
+        null
+      );
+    }
+    const rawMsg =
+      err instanceof Error ? err.message : 'Network error reaching provider.';
+    throw new ProviderRequestError(
+      redactSecret(rawMsg, apiKey),
+      'network',
+      null
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
