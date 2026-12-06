@@ -11,6 +11,7 @@ export interface SwitchProps {
   label?: string;
   description?: string;
   className?: string;
+  'aria-label'?: string;
 }
 
 export function Switch({
@@ -21,6 +22,7 @@ export function Switch({
   label,
   description,
   className,
+  'aria-label': ariaLabel,
 }: SwitchProps) {
   const generatedId = React.useId();
   const switchId = id ?? generatedId;
@@ -50,6 +52,7 @@ export function Switch({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={ariaLabel}
         disabled={disabled}
         onClick={() => onCheckedChange(!checked)}
         className={cn(
