@@ -169,7 +169,7 @@ async function resolveProviderEndpoint(
   }
 }
 
-function classifyHttpError(
+export function classifyHttpError(
   status: number,
   rawMessage: string
 ): FailureCategory {
@@ -532,4 +532,283 @@ export function formatModelError(outcome: TestModelOutcome): string {
   const statusPart =
     outcome.httpStatus !== null ? ` · HTTP ${outcome.httpStatus}` : '';
   return `[${category}${statusPart}] ${outcome.message}`;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+const STREAM_TIMEOUT_MS = 25_000;
+
+export async function* streamChat(
+  provider: ProviderType,
+  apiKey: string,
+  model: string,
+  baseUrl: string | null | undefined,
+  messages: ChatMessage[],
+  systemPrompt: string,
+  signal?: AbortSignal
+): AsyncGenerator<string> {
+  if (signal?.aborted) {
+    return;
+  }
+
+  const endpoint = await resolveProviderEndpoint(provider, baseUrl);
+
+  if (!model || !model.trim()) {
+    throw new ProviderRequestError(
+      'Model identifier is required.',
+      'model_not_found',
+      null
+    );
+  }
+
+  if (provider === 'gemini' && !/^[a-zA-Z0-9._-]+$/.test(model)) {
+    throw new ProviderRequestError(
+      'Invalid Gemini model identifier.',
+      'model_not_found',
+      null
+    );
+  }
+
+  const internalController = new AbortController();
+  let timedOut = false;
+  let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+
+  const resetTimeout = () => {
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+    timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      internalController.abort();
+    }, STREAM_TIMEOUT_MS);
+  };
+
+  const onCallerAbort = () => {
+    internalController.abort();
+  };
+
+  if (signal) {
+    signal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+
+  resetTimeout();
+
+  try {
+    const isGemini = provider === 'gemini';
+    const url = isGemini
+      ? `${endpoint}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`
+      : `${endpoint}/chat/completions`;
+
+    const headers: Record<string, string> = isGemini
+      ? {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        }
+      : {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        };
+
+    const body = isGemini
+      ? JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemPrompt }],
+          },
+          contents: messages.map((m) => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: m.content }],
+          })),
+        })
+      : JSON.stringify({
+          model,
+          stream: true,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...messages.map((m) => ({
+              role: m.role,
+              content: m.content,
+            })),
+          ],
+        });
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body,
+      signal: internalController.signal,
+      redirect: 'error',
+      cache: 'no-store',
+    });
+
+    if (!response.ok) {
+      const message = await extractErrorMessage(response, apiKey);
+      throw new ProviderRequestError(
+        message,
+        classifyHttpError(response.status, message),
+        response.status
+      );
+    }
+
+    if (!response.body) {
+      throw new ProviderRequestError(
+        'Provider returned an empty response stream.',
+        'network',
+        response.status
+      );
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    while (true) {
+      resetTimeout();
+      const { value, done } = await reader.read();
+
+      if (done) {
+        break;
+      }
+
+      if (signal?.aborted) {
+        await reader.cancel().catch(() => {});
+        return;
+      }
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+
+      for (const rawLine of lines) {
+        const line = rawLine.replace(/\r$/, '').trim();
+        if (!line || line.startsWith(':')) continue;
+        if (!line.startsWith('data:')) continue;
+
+        const dataStr = line.slice('data:'.length).trim();
+        if (!dataStr) continue;
+        if (dataStr === '[DONE]') {
+          return;
+        }
+
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(dataStr) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+
+        if (parsed.error && typeof parsed.error === 'object') {
+          const errObj = parsed.error as Record<string, unknown>;
+          const errMsg =
+            typeof errObj.message === 'string'
+              ? redactSecret(errObj.message, apiKey)
+              : 'Provider stream error.';
+          const code =
+            typeof errObj.code === 'number' ? errObj.code : 500;
+          throw new ProviderRequestError(
+            errMsg,
+            classifyHttpError(code, errMsg),
+            code
+          );
+        }
+
+        if (isGemini) {
+          const candidates = Array.isArray(parsed.candidates)
+            ? parsed.candidates
+            : [];
+          const first = candidates[0] as Record<string, unknown> | undefined;
+          const content = first?.content as Record<string, unknown> | undefined;
+          const parts = Array.isArray(content?.parts) ? content.parts : [];
+
+          for (const part of parts) {
+            if (
+              part &&
+              typeof part === 'object' &&
+              typeof (part as Record<string, unknown>).text === 'string'
+            ) {
+              const text = (part as Record<string, unknown>).text as string;
+              if (text.length > 0) {
+                yield text;
+              }
+            }
+          }
+        } else {
+          const choices = Array.isArray(parsed.choices) ? parsed.choices : [];
+          const first = choices[0] as Record<string, unknown> | undefined;
+          const delta = first?.delta as Record<string, unknown> | undefined;
+          const text = delta?.content;
+          if (typeof text === 'string' && text.length > 0) {
+            yield text;
+          }
+        }
+      }
+    }
+
+    // Flush any remaining buffered line
+    const trailing = buffer.replace(/\r$/, '').trim();
+    if (trailing.startsWith('data:')) {
+      const dataStr = trailing.slice('data:'.length).trim();
+      if (dataStr && dataStr !== '[DONE]') {
+        try {
+          const parsed = JSON.parse(dataStr) as Record<string, unknown>;
+          if (isGemini) {
+            const candidates = Array.isArray(parsed.candidates)
+              ? parsed.candidates
+              : [];
+            const first = candidates[0] as Record<string, unknown> | undefined;
+            const content = first?.content as
+              | Record<string, unknown>
+              | undefined;
+            const parts = Array.isArray(content?.parts) ? content.parts : [];
+            for (const part of parts) {
+              if (
+                part &&
+                typeof part === 'object' &&
+                typeof (part as Record<string, unknown>).text === 'string'
+              ) {
+                const text = (part as Record<string, unknown>).text as string;
+                if (text.length > 0) yield text;
+              }
+            }
+          } else {
+            const choices = Array.isArray(parsed.choices)
+              ? parsed.choices
+              : [];
+            const first = choices[0] as Record<string, unknown> | undefined;
+            const delta = first?.delta as Record<string, unknown> | undefined;
+            const text = delta?.content;
+            if (typeof text === 'string' && text.length > 0) yield text;
+          }
+        } catch {
+          // Ignore trailing partial JSON
+        }
+      }
+    }
+  } catch (err) {
+    if (signal?.aborted && !timedOut) {
+      return;
+    }
+    if (err instanceof ProviderRequestError) {
+      throw err;
+    }
+    if (timedOut || isTimeoutError(err)) {
+      throw new ProviderRequestError(
+        'Provider stream timed out.',
+        'timeout',
+        null
+      );
+    }
+    const rawMsg =
+      err instanceof Error ? err.message : 'Network error reaching provider.';
+    throw new ProviderRequestError(
+      redactSecret(rawMsg, apiKey),
+      'network',
+      null
+    );
+  } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle);
+    if (signal) {
+      signal.removeEventListener('abort', onCallerAbort);
+    }
+  }
 }

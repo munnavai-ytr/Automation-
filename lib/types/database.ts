@@ -55,6 +55,9 @@ export interface KeyModelRecord {
   status: VerificationStatus;
   last_error: string | null;
   last_checked_at: string | null;
+  cooldown_until?: string | null;
+  fail_count?: number;
+  last_used_at?: string | null;
 }
 
 export type KeyModelDTO = KeyModelRecord;
@@ -85,22 +88,50 @@ export interface ErrorLogEntry {
   timestamp: string;
 }
 
+export type TaskStatus = 'idle' | 'running' | 'failed';
+
 export interface TaskRecord {
   id: string;
   user_id: string;
-  title?: string;
-  status: string;
-  created_at?: string;
-  updated_at?: string;
+  title: string;
+  goal: string;
+  repo: string | null;
+  status: TaskStatus;
+  state: Record<string, unknown> | null;
+  last_message_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type TaskEventType =
+  | 'user_message'
+  | 'assistant_message'
+  | 'failover'
+  | 'error';
+
+export interface TaskEventMeta {
+  keyLabel?: string;
+  provider?: ProviderType;
+  model?: string;
+  partial?: boolean;
+  from?: string;
+  to?: string;
+  reason?: string;
+  fromLabel?: string;
+  fromModel?: string;
+  toLabel?: string;
+  toModel?: string;
+  category?: FailureCategory;
 }
 
 export interface TaskEventRecord {
   id: string;
-  user_id: string;
   task_id: string;
-  event_type: string;
-  payload?: Record<string, unknown>;
-  created_at?: string;
+  user_id: string;
+  type: TaskEventType;
+  message: string;
+  meta: TaskEventMeta | null;
+  created_at: string;
 }
 
 export interface ConnectionRecord {
