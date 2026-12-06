@@ -81,17 +81,17 @@ export function MarkdownRenderer({
   return (
     <div
       className={cn(
-        'text-sm text-slate-200 leading-relaxed space-y-2.5 break-words',
-        '[&_p]:leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1',
-        '[&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1',
+        'text-[15px] sm:text-[15.5px] text-slate-100/95 leading-[1.6] space-y-3 break-words',
+        '[&_p]:leading-[1.6] [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5',
+        '[&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1.5',
         '[&_h1]:font-display [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:text-slate-100 [&_h1]:pt-2',
         '[&_h2]:font-display [&_h2]:text-base [&_h2]:font-semibold [&_h2]:text-slate-100 [&_h2]:pt-1.5',
-        '[&_h3]:font-display [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:text-slate-100 [&_h3]:pt-1',
+        '[&_h3]:font-display [&_h3]:text-[15px] [&_h3]:font-semibold [&_h3]:text-slate-100 [&_h3]:pt-1',
         '[&_blockquote]:border-l [&_blockquote]:border-white/[0.2] [&_blockquote]:pl-3.5 [&_blockquote]:text-slate-400 [&_blockquote]:italic',
-        '[&_table]:w-full [&_table]:border-collapse [&_table]:text-xs [&_table]:my-2',
+        '[&_table]:w-full [&_table]:border-collapse [&_table]:text-xs [&_table]:my-2.5',
         '[&_th]:border [&_th]:border-white/[0.1] [&_th]:bg-white/[0.04] [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium',
         '[&_td]:border [&_td]:border-white/[0.08] [&_td]:px-2.5 [&_td]:py-1.5',
-        '[&_hr]:border-white/[0.08] [&_hr]:my-3',
+        '[&_hr]:border-white/[0.08] [&_hr]:my-3.5',
         className
       )}
     >

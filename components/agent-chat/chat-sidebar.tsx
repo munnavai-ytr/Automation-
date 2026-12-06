@@ -60,15 +60,15 @@ export function ChatSidebar({
   }
 
   return (
-    <div className="flex h-full flex-col bg-[#0a0f1a]/90">
-      <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3.5">
+    <div className="flex h-full flex-col bg-[#0a0f1a]/95">
+      <div className="flex items-center justify-between gap-2.5 border-b border-white/[0.07] px-3.5 py-3">
         <Button
           size="sm"
           onClick={onNewChat}
           loading={creating}
-          className="flex-1 justify-center"
+          className="h-10 flex-1 justify-center rounded-xl"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           <span>New chat</span>
         </Button>
 
@@ -77,22 +77,22 @@ export function ChatSidebar({
             type="button"
             onClick={onCloseMobile}
             aria-label="Close chat list"
-            className="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-white/[0.06] hover:text-slate-100 cursor-pointer"
+            className="lg:hidden flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-slate-400 hover:bg-white/[0.06] hover:text-slate-100 transition-colors cursor-pointer"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-1">
+      <div className="flex-1 overflow-y-auto overscroll-contain p-2.5 space-y-1.5">
         {loading ? (
-          <div className="space-y-2 p-1.5" aria-label="Loading chats">
+          <div className="space-y-2 p-1" aria-label="Loading chats">
             {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-12 w-full rounded-xl" />
+              <Skeleton key={i} className="h-14 w-full rounded-xl" />
             ))}
           </div>
         ) : tasks.length === 0 ? (
-          <div className="px-3 py-8 text-center space-y-2">
+          <div className="px-4 py-10 text-center space-y-2.5">
             <MessageSquare className="mx-auto h-5 w-5 text-slate-500" />
             <p className="text-xs text-slate-400 leading-relaxed">
               No chats yet. Start a new conversation to test model failover.
@@ -107,7 +107,7 @@ export function ChatSidebar({
               return (
                 <div
                   key={task.id}
-                  className="flex items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-indigo-500/[0.1] p-2"
+                  className="flex min-h-[54px] items-center gap-1.5 rounded-xl border border-indigo-400/45 bg-indigo-500/[0.12] px-3 py-2"
                 >
                   <input
                     type="text"
@@ -125,25 +125,25 @@ export function ChatSidebar({
                     autoFocus
                     disabled={savingRename}
                     aria-label="Rename chat"
-                    className="min-w-0 flex-1 bg-transparent text-xs text-slate-100 focus:outline-none"
+                    className="min-w-0 flex-1 bg-transparent text-[13.5px] text-slate-100 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => void submitRename(task.id)}
                     disabled={savingRename}
                     aria-label="Save chat name"
-                    className="rounded-md p-1 text-emerald-300 hover:bg-white/[0.08] cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-300 hover:bg-white/[0.08] cursor-pointer"
                   >
-                    <Check className="h-3.5 w-3.5" />
+                    <Check className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
                     onClick={cancelEditing}
                     disabled={savingRename}
                     aria-label="Cancel rename"
-                    className="rounded-md p-1 text-slate-400 hover:bg-white/[0.08] cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-white/[0.08] cursor-pointer"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
               );
@@ -153,19 +153,31 @@ export function ChatSidebar({
               <div
                 key={task.id}
                 className={cn(
-                  'group flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 transition-all duration-150',
+                  'group flex min-h-[54px] items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 transition-all duration-150',
                   isActive
-                    ? 'border-white/[0.1] bg-white/[0.07] text-white'
-                    : 'border-transparent text-slate-300 hover:bg-white/[0.04] hover:text-white'
+                    ? 'border-indigo-400/30 bg-indigo-500/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+                    : 'border-transparent text-slate-300 hover:bg-white/[0.045] hover:text-white'
                 )}
               >
                 <button
                   type="button"
                   onClick={() => onSelectTask(task.id)}
-                  className="min-w-0 flex-1 text-left cursor-pointer focus-visible:outline-none"
+                  className="min-w-0 flex-1 py-0.5 text-left cursor-pointer focus-visible:outline-none"
                 >
-                  <p className="truncate text-xs font-medium">{task.title}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
+                  <p
+                    className={cn(
+                      'truncate text-[13.5px] leading-snug',
+                      isActive ? 'font-semibold text-white' : 'font-medium'
+                    )}
+                  >
+                    {task.title}
+                  </p>
+                  <p
+                    className={cn(
+                      'mt-0.5 text-[11px] tabular-nums',
+                      isActive ? 'text-indigo-200/75' : 'text-slate-500'
+                    )}
+                  >
                     {formatTimeShort(task.last_message_at ?? task.updated_at)}
                   </p>
                 </button>
@@ -175,24 +187,24 @@ export function ChatSidebar({
                     'flex items-center gap-0.5 shrink-0 transition-opacity',
                     isActive
                       ? 'opacity-100'
-                      : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100'
+                      : 'opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:group-focus-within:opacity-100'
                   )}
                 >
                   <button
                     type="button"
                     onClick={() => startEditing(task)}
                     aria-label={`Rename ${task.title}`}
-                    className="rounded-md p-1.5 text-slate-400 hover:bg-white/[0.08] hover:text-slate-100 cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-white/[0.08] hover:text-slate-100 transition-colors cursor-pointer"
                   >
-                    <Pencil className="h-3 w-3" />
+                    <Pencil className="h-3.5 w-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => onDeleteTask(task)}
                     aria-label={`Delete ${task.title}`}
-                    className="rounded-md p-1.5 text-slate-400 hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:bg-red-500/15 hover:text-red-300 transition-colors cursor-pointer"
                   >
-                    <Trash2 className="h-3 w-3" />
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
