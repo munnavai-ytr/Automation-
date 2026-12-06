@@ -1,6 +1,6 @@
 {
-  "name": "Automation",
-  "description": "Personal multi-AI agent control center with encrypted API vault, auto-failover orchestration, agent chat, and GitHub repo automation.",
+  "name": "AgentForge",
+  "description": "Personal AI agent workspace for managing model keys, agent chats, integrations, and execution settings.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

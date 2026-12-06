@@ -1,56 +1,37 @@
-import type { Metadata, Viewport } from 'next';
-import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import type { Metadata } from 'next';
+import { ToastProvider } from '@/components/ui/toast';
 import './globals.css';
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-sans',
-  display: 'swap',
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-mono',
-  display: 'swap',
-});
-
 export const metadata: Metadata = {
-  title: 'Automation — Personal Multi-AI Agent Control Center',
+  title: 'AgentForge',
   description:
-    'Encrypted multi-provider API vault, silent failover orchestration, agent chat, and GitHub repository automation.',
+    'Personal AI agent workspace for managing model keys, agent chats, integrations, and execution settings.',
   openGraph: {
-    title: 'Automation — Personal Multi-AI Agent Control Center',
+    title: 'AgentForge',
     description:
-      'Encrypted multi-provider API vault, silent failover orchestration, agent chat, and GitHub repository automation.',
+      'Personal AI agent workspace for managing model keys, agent chats, integrations, and execution settings.',
     type: 'website',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Automation — Personal Multi-AI Agent Control Center',
+    title: 'AgentForge',
     description:
-      'Encrypted multi-provider API vault, silent failover orchestration, agent chat, and GitHub repository automation.',
+      'Personal AI agent workspace for managing model keys, agent chats, integrations, and execution settings.',
   },
 };
 
-export const viewport: Viewport = {
-  width: 'device-width',
-  initialScale: 1,
-  themeColor: '#0B0D14',
-};
-
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
-    <html
-      lang="en"
-      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} dark`}
-    >
+    <html lang="en" className="dark">
       <body
-        className="min-h-screen bg-[#0B0D14] text-slate-100 antialiased selection:bg-[#6C5CE7]/30 selection:text-white"
         suppressHydrationWarning
+        className="min-h-screen bg-[#07090e] text-slate-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-100"
       >
-        {children}
+        <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );

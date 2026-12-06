@@ -1,20 +1,19 @@
-import 'server-only';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
-import type { Database } from '@/types/database';
-import { getSupabasePublicConfig } from './env';
+import { getSupabasePublicConfig } from './config';
 
-export async function createServerSupabaseClient() {
+export async function createClient() {
   const { url, anonKey, isConfigured } = getSupabasePublicConfig();
+
   if (!isConfigured) {
     throw new Error(
-      'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.'
+      'Supabase environment variables (NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY) are not configured.'
     );
   }
 
   const cookieStore = await cookies();
 
-  return createServerClient<Database>(url, anonKey, {
+  return createServerClient(url, anonKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -25,7 +24,8 @@ export async function createServerSupabaseClient() {
             cookieStore.set(name, value, options);
           });
         } catch {
-          // Server Components cannot set cookies; middleware handles session refresh.
+          // Called from a Server Component where setting cookies is ignored;
+          // middleware refreshes the session cookie on each request.
         }
       },
     },

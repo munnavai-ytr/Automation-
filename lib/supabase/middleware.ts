@@ -1,69 +1,80 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import type { Database } from '@/types/database';
-import { getSupabasePublicConfig } from './env';
+import { getSupabasePublicConfig } from './config';
 
-const PUBLIC_PAGE_ROUTES = new Set(['/login']);
+const AUTH_ROUTES = ['/login', '/signup'];
+const PROTECTED_ROUTES = [
+  '/',
+  '/keys-models',
+  '/agent-chat',
+  '/connect',
+  '/workspace',
+  '/settings',
+];
+
+function matchesRoute(pathname: string, routes: string[]): boolean {
+  return routes.some((route) =>
+    route === '/'
+      ? pathname === '/'
+      : pathname === route || pathname.startsWith(`${route}/`)
+  );
+}
 
 export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
-
-  // Never intercept or redirect /api/* routes; API routes handle their own 401 JSON auth.
-  if (pathname.startsWith('/api/')) {
-    return NextResponse.next({ request });
-  }
-
   const { url, anonKey, isConfigured } = getSupabasePublicConfig();
+
+  // If Supabase is not configured yet, protect app routes by routing to /login
   if (!isConfigured) {
-    // Allow /login to render a setup notice if env vars are missing.
-    if (pathname === '/login') {
-      return NextResponse.next({ request });
+    if (matchesRoute(pathname, PROTECTED_ROUTES)) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = '/login';
+      return NextResponse.redirect(loginUrl);
     }
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = '/login';
-    loginUrl.search = '';
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.next({ request });
   }
 
   let supabaseResponse = NextResponse.next({ request });
 
-  const supabase = createServerClient<Database>(url, anonKey, {
+  const supabase = createServerClient(url, anonKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) => {
-          request.cookies.set(name, value);
-        });
+        cookiesToSet.forEach(({ name, value }) =>
+          request.cookies.set(name, value)
+        );
         supabaseResponse = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) => {
-          supabaseResponse.cookies.set(name, value, options);
-        });
+        cookiesToSet.forEach(({ name, value, options }) =>
+          supabaseResponse.cookies.set(name, value, options)
+        );
       },
     },
   });
 
+  // Always validate user session via getUser() rather than getSession()
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isPublicPage = PUBLIC_PAGE_ROUTES.has(pathname);
+  const isAuthRoute = matchesRoute(pathname, AUTH_ROUTES);
+  const isProtectedRoute = matchesRoute(pathname, PROTECTED_ROUTES);
 
-  if (!user && !isPublicPage) {
+  if (!user && isProtectedRoute) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';
-    if (pathname !== '/' && pathname.startsWith('/')) {
+    if (pathname !== '/') {
       loginUrl.searchParams.set('next', pathname);
     }
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && isPublicPage) {
-    const dashboardUrl = request.nextUrl.clone();
-    dashboardUrl.pathname = '/dashboard';
-    dashboardUrl.search = '';
-    return NextResponse.redirect(dashboardUrl);
+  if (user && (isAuthRoute || pathname === '/')) {
+    const appUrl = request.nextUrl.clone();
+    appUrl.pathname = '/keys-models';
+    appUrl.searchParams.delete('next');
+    return NextResponse.redirect(appUrl);
   }
 
   return supabaseResponse;
