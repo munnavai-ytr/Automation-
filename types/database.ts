@@ -13,13 +13,13 @@ export type Provider =
 
 export type TestStatus = "ok" | "error" | "untested";
 
-export interface ModelStatusEntry {
+export type ModelStatusEntry = {
   status: TestStatus;
   error: string | null;
   tested_at: string | null;
-}
+};
 
-export interface ApiKeyRow {
+export type ApiKeyRow = {
   id: string;
   user_id: string;
   provider: Provider;
@@ -34,9 +34,9 @@ export interface ApiKeyRow {
   model_status: Record<string, ModelStatusEntry>;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface AgentConfigRow {
+export type AgentConfigRow = {
   id: string;
   user_id: string;
   max_concurrent_agents: number;
@@ -44,9 +44,9 @@ export interface AgentConfigRow {
   preferred_provider_order: Provider[];
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface ChatSessionRow {
+export type ChatSessionRow = {
   id: string;
   user_id: string;
   title: string;
@@ -54,11 +54,11 @@ export interface ChatSessionRow {
   status: "active" | "archived";
   created_at: string;
   updated_at: string;
-}
+};
 
 export type MessageRole = "user" | "assistant" | "system" | "tool";
 
-export interface ChatMessageRow {
+export type ChatMessageRow = {
   id: string;
   session_id: string;
   user_id: string;
@@ -69,9 +69,9 @@ export interface ChatMessageRow {
   key_id: string | null;
   failover_from: Record<string, unknown> | null;
   created_at: string;
-}
+};
 
-export interface GithubConnectionRow {
+export type GithubConnectionRow = {
   id: string;
   user_id: string;
   github_username: string;
@@ -81,7 +81,7 @@ export interface GithubConnectionRow {
   scopes: string[];
   connected_at: string;
   updated_at: string;
-}
+};
 
 export type GithubTaskStatus =
   | "pending"
@@ -91,13 +91,13 @@ export type GithubTaskStatus =
   | "failed"
   | "cancelled";
 
-export interface FileChange {
+export type FileChange = {
   path: string;
   action: "create" | "update" | "delete";
   diff_summary: string;
-}
+};
 
-export interface GithubTaskRunRow {
+export type GithubTaskRunRow = {
   id: string;
   user_id: string;
   session_id: string | null;
@@ -106,15 +106,22 @@ export interface GithubTaskRunRow {
   instruction: string;
   status: GithubTaskStatus;
   file_changes: FileChange[];
-  pending_plan: { fileChanges: Array<FileChange & { newContent: string }> } | null;
+  pending_plan: {
+    fileChanges: Array<{
+      path: string;
+      action: "create" | "update" | "delete";
+      newContent: string;
+      diffSummary: string;
+    }>;
+  } | null;
   commit_sha: string | null;
   branch_name: string | null;
   error: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface KeyFailoverLogRow {
+export type KeyFailoverLogRow = {
   id: string;
   user_id: string;
   session_id: string | null;
@@ -126,9 +133,9 @@ export interface KeyFailoverLogRow {
   switched_to_provider: Provider | null;
   switched_to_model: string | null;
   created_at: string;
-}
+};
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
       api_keys: {
@@ -140,16 +147,19 @@ export interface Database {
           iv: string;
         };
         Update: Partial<ApiKeyRow>;
+        Relationships: [];
       };
       agent_configs: {
         Row: AgentConfigRow;
         Insert: Partial<AgentConfigRow> & { user_id: string };
         Update: Partial<AgentConfigRow>;
+        Relationships: [];
       };
       chat_sessions: {
         Row: ChatSessionRow;
         Insert: Partial<ChatSessionRow> & { user_id: string };
         Update: Partial<ChatSessionRow>;
+        Relationships: [];
       };
       chat_messages: {
         Row: ChatMessageRow;
@@ -159,6 +169,7 @@ export interface Database {
           role: MessageRole;
         };
         Update: Partial<ChatMessageRow>;
+        Relationships: [];
       };
       github_connections: {
         Row: GithubConnectionRow;
@@ -170,6 +181,7 @@ export interface Database {
           iv: string;
         };
         Update: Partial<GithubConnectionRow>;
+        Relationships: [];
       };
       github_task_runs: {
         Row: GithubTaskRunRow;
@@ -179,12 +191,20 @@ export interface Database {
           instruction: string;
         };
         Update: Partial<GithubTaskRunRow>;
+        Relationships: [];
       };
       key_failover_log: {
         Row: KeyFailoverLogRow;
         Insert: Partial<KeyFailoverLogRow> & { user_id: string };
         Update: Partial<KeyFailoverLogRow>;
+        Relationships: [];
       };
     };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      [_ in never]: never;
+    };
   };
-}
+};

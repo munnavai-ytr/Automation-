@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import type { Database } from "@/types/database";
 
 export async function PATCH(
   request: Request,
@@ -13,11 +14,10 @@ export async function PATCH(
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await request.json();
-  const allowedFields = ["label", "selected_models", "is_active"];
-  const update: Record<string, unknown> = {};
-  for (const field of allowedFields) {
-    if (field in body) update[field] = body[field];
-  }
+  const update: Database["public"]["Tables"]["api_keys"]["Update"] = {};
+  if ("label" in body) update.label = body.label;
+  if ("selected_models" in body) update.selected_models = body.selected_models;
+  if ("is_active" in body) update.is_active = body.is_active;
 
   const { data, error } = await supabase
     .from("api_keys")

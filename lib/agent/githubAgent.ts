@@ -139,7 +139,7 @@ Write complete, production-ready file contents — not snippets or placeholders.
 
   return {
     summary: finalPlan.summary ?? plan.summary ?? "Changes planned",
-    fileChanges: finalPlan.fileChanges,
+    fileChanges: finalPlan.fileChanges as AgentPlanResult["fileChanges"],
   };
 }
 

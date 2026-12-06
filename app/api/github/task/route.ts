@@ -84,6 +84,10 @@ export async function POST(request: Request) {
     .select("*")
     .single();
 
+  if (!run) {
+    return NextResponse.json({ error: "Failed to create task run" }, { status: 500 });
+  }
+
   try {
     const githubToken = decryptSecret({ ciphertext: conn.encrypted_token, iv: conn.iv });
     const plan = await planRepoChange({
