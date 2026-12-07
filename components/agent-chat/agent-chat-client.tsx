@@ -16,6 +16,7 @@ import {
   Cpu,
   FlaskConical,
   KeyRound,
+  Layers,
   Loader2,
   MoreHorizontal,
   PanelLeft,
@@ -82,6 +83,64 @@ function formatFailoverLabel(ev: TaskEventRecord): string {
 }
 
 const MAX_TEXTAREA_HEIGHT = 144; // ~6 lines at 24px line-height
+
+const NON_REPO_SLASH_PAIRS = new Set([
+  'and/or',
+  'yes/no',
+  'on/off',
+  'true/false',
+  'either/or',
+  'his/her',
+  'he/she',
+  'ui/ux',
+  'ci/cd',
+  'i/o',
+  'n/a',
+  'w/o',
+  'read/write',
+  'http/https',
+  'rest/graphql',
+]);
+
+const BENGALI_REPO_KEYWORDS = [
+  'রেপো',
+  'রিপো',
+  'কমিট',
+  'পুশ',
+  'ফাইল বানাও',
+  'ফাইল তৈরি',
+] as const;
+
+function isRepoTaskPrompt(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+
+  if (/github\.com\/[A-Za-z0-9._-]+/i.test(trimmed)) {
+    return true;
+  }
+
+  if (/\b(?:repo|repository|repositories|commit|commits|push)\b/i.test(trimmed)) {
+    return true;
+  }
+
+  for (const kw of BENGALI_REPO_KEYWORDS) {
+    if (trimmed.includes(kw)) {
+      return true;
+    }
+  }
+
+  const ownerRepoRegex =
+    /(?:^|[\s([`'"@])([A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{2,100})(?=$|[\s.,!?;:)\]`'"])/g;
+  let match: RegExpExecArray | null;
+  while ((match = ownerRepoRegex.exec(trimmed)) !== null) {
+    const candidate = match[1];
+    if (candidate && !NON_REPO_SLASH_PAIRS.has(candidate.toLowerCase())) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 export function AgentChatClient() {
   const { toast } = useToast();
@@ -302,7 +361,7 @@ export function AgentChatClient() {
     const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     const nearBottom = distanceFromBottom < 80;
     isNearBottomRef.current = nearBottom;
-    setShowJumpToLatest(!nearBottom && events.length > 0);
+    setShowJumpToLatest(distanceFromBottom > 300 && events.length > 0);
   }
 
   function jumpToLatest() {
@@ -485,6 +544,7 @@ export function AgentChatClient() {
     };
 
     const isFirstMessageInChat =
+      !loadingMessages &&
       events.filter((e) => e.type === 'user_message').length === 0;
 
     isNearBottomRef.current = true;
@@ -497,13 +557,14 @@ export function AgentChatClient() {
     streamingTaskRef.current = targetTaskId;
 
     if (isFirstMessageInChat) {
+      const cleanFirstMessage = trimmed.replace(/\s+/g, ' ').trim();
       setTasks((prev) =>
         prev.map((t) =>
           t.id === targetTaskId
             ? {
                 ...t,
-                title: trimmed.slice(0, 40),
-                goal: trimmed.slice(0, 200),
+                title: cleanFirstMessage.slice(0, 40),
+                goal: cleanFirstMessage.slice(0, 200),
                 status: 'running',
                 updated_at: new Date().toISOString(),
               }
@@ -931,7 +992,7 @@ export function AgentChatClient() {
                 </div>
               ) : (
                 <div className="space-y-6">
-                  {visibleEvents.map((ev) => {
+                  {visibleEvents.map((ev, idx) => {
                     if (ev.type === 'user_message') {
                       return (
                         <motion.div
@@ -1028,6 +1089,17 @@ export function AgentChatClient() {
                       : ev.meta?.keyLabel;
                     const isCopied = copiedMessageId === ev.id;
 
+                    let triggeringUserMessage = '';
+                    for (let j = idx - 1; j >= 0; j -= 1) {
+                      if (visibleEvents[j].type === 'user_message') {
+                        triggeringUserMessage = visibleEvents[j].message;
+                        break;
+                      }
+                    }
+                    const showWorkspaceShortcut =
+                      triggeringUserMessage.trim().length > 0 &&
+                      isRepoTaskPrompt(triggeringUserMessage);
+
                     return (
                       <motion.div
                         key={ev.id}
@@ -1094,6 +1166,26 @@ export function AgentChatClient() {
                               )}
                             </button>
                           </div>
+
+                          {showWorkspaceShortcut && (
+                            <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-400/25 bg-indigo-500/[0.07] px-3.5 py-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-indigo-400/30 bg-indigo-500/15 text-indigo-300">
+                                  <Layers className="h-3.5 w-3.5" />
+                                </div>
+                                <span className="text-xs font-medium text-slate-200 truncate">
+                                  Run this in Workspace
+                                </span>
+                              </div>
+                              <Link
+                                href={`/workspace?goal=${encodeURIComponent(triggeringUserMessage.slice(0, 2000))}`}
+                                className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-600 px-3 text-xs font-medium text-white border border-indigo-400/30 shadow-[0_1px_10px_rgba(99,102,241,0.28)] hover:from-indigo-400 hover:to-indigo-500 transition-all"
+                              >
+                                <span>New run</span>
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </Link>
+                            </div>
+                          )}
                         </div>
                       </motion.div>
                     );
@@ -1169,32 +1261,6 @@ export function AgentChatClient() {
               )}
             </div>
           </div>
-
-          {/* Floating "Jump to latest" button when paused */}
-          <AnimatePresence>
-            {showJumpToLatest && (
-              <motion.button
-                type="button"
-                initial={
-                  prefersReducedMotion
-                    ? { opacity: 1 }
-                    : { opacity: 0, y: 8, scale: 0.96 }
-                }
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={
-                  prefersReducedMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, y: 8, scale: 0.96 }
-                }
-                transition={{ duration: prefersReducedMotion ? 0 : 0.16 }}
-                onClick={jumpToLatest}
-                className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 inline-flex h-9 items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#101726]/95 px-3.5 text-xs font-medium text-slate-100 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.65)] hover:bg-[#172035] transition-colors cursor-pointer"
-              >
-                <ArrowDown className="h-3.5 w-3.5 text-indigo-300" />
-                <span>Jump to latest</span>
-              </motion.button>
-            )}
-          </AnimatePresence>
         </div>
 
         {/* Fixed Rounded Floating Composer with Safe-Area Padding */}
@@ -1202,10 +1268,40 @@ export function AgentChatClient() {
           style={{ paddingBottom: 'max(0.625rem, env(safe-area-inset-bottom))' }}
           className="shrink-0 px-3 sm:px-6 pt-1.5 bg-gradient-to-t from-[#07090e] via-[#07090e]/95 to-transparent"
         >
-          <form
-            onSubmit={(e) => void handleSend(e)}
-            className="mx-auto w-full max-w-[720px]"
-          >
+          <div className="mx-auto w-full max-w-[720px]">
+            <AnimatePresence>
+              {showJumpToLatest && (
+                <motion.div
+                  initial={
+                    prefersReducedMotion
+                      ? { opacity: 1 }
+                      : { opacity: 0, y: 6 }
+                  }
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={
+                    prefersReducedMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, y: 6 }
+                  }
+                  transition={{ duration: prefersReducedMotion ? 0 : 0.16 }}
+                  className="flex justify-end pb-2"
+                >
+                  <button
+                    type="button"
+                    onClick={jumpToLatest}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#101726]/95 px-3 text-xs font-medium text-slate-100 backdrop-blur-xl shadow-[0_6px_20px_rgba(0,0,0,0.6)] hover:bg-[#172035] transition-colors cursor-pointer"
+                  >
+                    <ArrowDown className="h-3.5 w-3.5 text-indigo-300" />
+                    <span>Jump to latest</span>
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <form
+              onSubmit={(e) => void handleSend(e)}
+              className="w-full"
+            >
             <div className="rounded-[22px] border border-white/[0.1] bg-[#0e1422]/94 backdrop-blur-2xl shadow-[0_14px_40px_-14px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors focus-within:border-indigo-400/45 focus-within:ring-2 focus-within:ring-indigo-500/15">
               <div className="px-3.5 pt-2.5 pb-1">
                 <textarea
@@ -1367,7 +1463,8 @@ export function AgentChatClient() {
                 )}
               </div>
             </div>
-          </form>
+            </form>
+          </div>
         </div>
       </div>
 

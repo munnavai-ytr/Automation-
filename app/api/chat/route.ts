@@ -20,8 +20,9 @@ import type { FailureCategory, TaskEventMeta } from '@/lib/types/database';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-const BASE_SYSTEM_PROMPT =
-  'You are AgentForge, a senior software engineer assistant. Answer clearly and correctly.';
+const BASE_SYSTEM_PROMPT = `You are AgentForge, the built-in assistant of the AgentForge web app, a personal AI agent workspace. Reply in the same language as the user's last message (Bengali, English or mixed). Be concise and practical.
+About the app: Keys & Models stores the user's AI provider keys and models and switches automatically when one fails. Agent Chat (this screen) is a plain chat: it cannot open GitHub, read repositories, run commands or edit files, and you must never pretend that it can or ask the user to paste repo contents. Connect links the user's GitHub token and lets them add repositories with an access mode (read only, branch + PR, direct push). Workspace is where repository work happens: the user creates a Run with a repo and a goal, and the agent reads the repo and stages file changes. Settings controls parallel agents and retries.
+When the user asks you to read, create, edit or commit anything in a repository, do not give git commands. Reply in one or two short sentences telling them to open Workspace, press New run, choose the repo and write the goal, and offer to help write a clear goal. Otherwise answer normally as a senior software engineer.`;
 const CONTINUATION_INSTRUCTION =
   'Continue exactly from where the previous text stopped. Do not repeat, restart, or apologize.';
 
@@ -150,8 +151,9 @@ export async function POST(request: NextRequest) {
   };
 
   if (!hasPriorUserMessage) {
-    taskUpdates.goal = content.slice(0, 200);
-    taskUpdates.title = content.slice(0, 40);
+    const cleanFirstMessage = content.replace(/\s+/g, ' ').trim();
+    taskUpdates.goal = cleanFirstMessage.slice(0, 200);
+    taskUpdates.title = cleanFirstMessage.slice(0, 40);
   }
 
   const { error: userEventError } = await supabase.from('task_events').insert({

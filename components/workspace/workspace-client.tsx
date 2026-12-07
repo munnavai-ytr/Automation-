@@ -57,7 +57,11 @@ function WorkspaceSkeleton() {
   );
 }
 
-export function WorkspaceClient() {
+export function WorkspaceClient({
+  initialGoal = '',
+}: {
+  initialGoal?: string;
+}) {
   const { toast } = useToast();
   const prefersReducedMotion = useReducedMotion();
 
@@ -68,13 +72,24 @@ export function WorkspaceClient() {
     detail?: string;
   } | null>(null);
 
-  const [newRunOpen, setNewRunOpen] = React.useState(false);
+  const [newRunOpen, setNewRunOpen] = React.useState(() => Boolean(initialGoal));
+  const [prefillGoal, setPrefillGoal] = React.useState(() => initialGoal);
   const [activeRunId, setActiveRunId] = React.useState<string | null>(null);
 
   const [deleteTarget, setDeleteTarget] = React.useState<TaskRecord | null>(
     null
   );
   const [deleting, setDeleting] = React.useState(false);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('goal')) {
+      url.searchParams.delete('goal');
+      const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, []);
 
   const reloadRuns = React.useCallback(async () => {
     setLoading(true);
@@ -146,6 +161,7 @@ export function WorkspaceClient() {
   const handleCreated = React.useCallback((created: TaskRecord) => {
     setRuns((prev) => [created, ...prev.filter((r) => r.id !== created.id)]);
     setNewRunOpen(false);
+    setPrefillGoal('');
     setActiveRunId(created.id);
   }, []);
 
@@ -396,7 +412,11 @@ export function WorkspaceClient() {
 
       <NewRunModal
         open={newRunOpen}
-        onClose={() => setNewRunOpen(false)}
+        initialGoal={prefillGoal}
+        onClose={() => {
+          setNewRunOpen(false);
+          setPrefillGoal('');
+        }}
         onCreated={handleCreated}
       />
 

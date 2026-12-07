@@ -29,11 +29,13 @@ import {
 
 export interface NewRunModalProps {
   open: boolean;
+  initialGoal?: string;
   onClose: () => void;
   onCreated: (run: TaskRecord) => void;
 }
 
 function NewRunModalContent({
+  initialGoal = '',
   onClose,
   onCreated,
 }: Omit<NewRunModalProps, 'open'>) {
@@ -49,7 +51,7 @@ function NewRunModalContent({
 
   const [selectedRepo, setSelectedRepo] = React.useState<string>('');
   const [baseBranch, setBaseBranch] = React.useState<string>('main');
-  const [goal, setGoal] = React.useState<string>('');
+  const [goal, setGoal] = React.useState<string>(initialGoal);
   const [submitting, setSubmitting] = React.useState(false);
   const [submitError, setSubmitError] = React.useState<{
     message: string;
@@ -465,6 +467,7 @@ export function NewRunModal(props: NewRunModalProps) {
     <AnimatePresence>
       {props.open && (
         <NewRunModalContent
+          initialGoal={props.initialGoal}
           onClose={props.onClose}
           onCreated={props.onCreated}
         />
